@@ -3,7 +3,7 @@
 param(
     [switch]$SourceOnly,
     [switch]$SkipBuild,
-    [string]$Version='2.1.0-preview.1'
+    [string]$Version='2.1.0-preview.2'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -28,6 +28,7 @@ if ($SourceOnly) {
         'GETTING_STARTED.md'
         'LICENSE'
         'README.md'
+        'README.en.md'
         'SECURITY.md'
         'THIRD_PARTY_NOTICES.md'
         'build.cmd'
@@ -35,6 +36,7 @@ if ($SourceOnly) {
         'docs/cli.md'
         'docs/development.md'
         'docs/editor.png'
+        'docs/editor-en.png'
         'docs/home.png'
         'docs/preview.png'
         'docs/validation.md'
@@ -50,9 +52,11 @@ if ($SourceOnly) {
         'src/Brief.cs'
         'src/Cli.cs'
         'src/Color.cs'
+        'src/ExportFormats.cs'
         'src/Files.cs'
         'src/Lut.cs'
         'src/Media.cs'
+        'src/Language.cs'
         'src/Model.cs'
         'src/Pixels.cs'
         'src/Plan.cs'
@@ -73,10 +77,12 @@ if ($SourceOnly) {
         'src/ui/assistant.js'
         'src/ui/core.js'
         'src/ui/details.js'
+        'src/ui/english.js'
         'src/ui/icons.js'
         'src/ui/index.html'
         'src/ui/keyframes.css'
         'src/ui/keyframes.js'
+        'src/ui/language.js'
         'src/ui/library.js'
         'src/ui/logo.png'
         'src/ui/monitor.js'
@@ -95,6 +101,7 @@ if ($SourceOnly) {
         'tests/Test-Window.ps1'
         'tests/WindowCheck.cs'
         'tests/test_assistant.py'
+        'tests/test_exports.py'
         'tests/ui-smoke.cjs'
         'tests/window-smoke.txt'
         'tools/Brand.cs'

@@ -8,6 +8,7 @@
 .\build.ps1 -CheckJavaScript -TestSetup
 .\tests\Test-Media.ps1
 python -X utf8 .\tests\test_assistant.py
+python -X utf8 .\tests\test_exports.py
 .\tools\Pack.ps1 -SkipBuild
 .\tools\Pack.ps1 -SourceOnly
 ~~~
@@ -30,18 +31,24 @@ python -X utf8 .\tests\test_assistant.py
 | 想修改的部分 | 入口 | 配套代码 |
 | --- | --- | --- |
 | 启动、存储与工程选择 | `src/Program.cs`、`src/Storage.cs`、`src/Files.cs` | `src/ui/workspace.js`、`src/ui/workspace.css` |
-| 中文界面、按钮与键位 | `src/ui/index.html`、`src/ui/app.js` | `core.js`、`skin.css`、`panels.css` |
+| 界面双语 | `src/ui/language.js`、`src/ui/english.js` | `src/Language.cs`、`tools/Setup.cs`、`src/Cli.cs` |
+| 导出格式与混音 | `src/ExportFormats.cs`、`src/Render.cs` | `src/ui/projects.js`、`src/Files.cs`、`tests/test_exports.py` |
+| 界面、按钮与键位 | `src/ui/index.html`、`src/ui/app.js` | `core.js`、`skin.css`、`panels.css` |
 | 素材箱与源片裁切 | `src/ui/library.js` | `Media.cs` 探测、缩略图和代理，`ScreenBank.cs` 缓存 |
 | 时间线、原声与独立声音 | `src/ui/timeline.js`、`playback.js` | `Sequence.cs`、`Render.cs` |
 | 调色与 LUT | `src/Color.cs`、`Lut.cs` | `ui/panels.js`、`monitor.js` |
 | 局部遮罩与关键帧 | `src/ui/area.js`、`keyframes.js`、`animated-mask.js` | `Sequence.cs`、`Pixels.cs`、`native/Pixels.cpp` |
 | 助手入口、交接与接收 | `src/ui/assistant.js`、`src/StudioAssist.cs` | `Assist.cs`、`Plan.cs`、`Brief.cs`、`skills/jingjian` |
 | 原版和轮换 | `src/Assist.cs`、`src/ui/versions.js` | `Sequence.cs`、`projects.js`、`details.js` |
-| 代理与缓存 | `src/ScreenBank.cs`、`src/ui/previews.js` | `Files.cs`、`StudioAssist.cs`、`playback.js` |
+| 代理与缓存 | `src/ScreenBank.cs`、`src/ui/previews.js` | `Files.cs`、`StudioAssist.cs`、`playback.js`、`library.js` |
 | 安装与回退 | `tools/Setup.cs` | `tests/SetupCheck.cs` |
 | 参数、版本、过程回看 | `src/Model.cs`、`src/ui/details.js`、`projects.js` | `Report.cs` |
 | 命令行 | `src/Cli.cs` | 图形界面和命令行共用工程模型与渲染器 |
 | 图标和打包 | `tools/Brand.cs`、`build.ps1`、`tools/Pack.ps1` | `src/assets`、`src/ui/logo.png` |
+
+## 维护双语界面
+
+只支持 `zh` 和 `en`。C# 的提示用 `L.T(中文, 英文)`。前端静态控件由 `bindShell` 建立映射。动态文本用 `tx` 标签模板，先翻译作者写的文字，再插入用户值。把新英文句子加到 `english.js`，按原文保留 `{0}` 一类占位符。用户脚本、文件名、时间点意见和 JSON 字段不走词典。语言偏好单独写入 `language.txt`。切换时用同一工程刷新界面，不要重建时间线或撤销栈。
 
 ## 窗口与引擎
 

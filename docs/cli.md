@@ -8,19 +8,23 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 & $jj doctor
 & $jj guide
 & $jj schema
+& $jj formats
+& $jj --lang en guide
 ~~~
 
 `doctor` 返回依赖位置和 `ready` 布尔值。`guide` 给出任何助手都能读的简短规则，`schema` 输出完整的计划 JSON Schema。UTF-8 标准输出用于结果，操作进度和报错写入标准错误流。清单、检查、交接与采纳命令输出 JSON，早期的渲染命令成功时输出文件路径。成功的退出码为 0，调用方应检查 `$LASTEXITCODE`。
 
-## 从一批素材和脚本起剪
+`--lang zh` 和 `--lang en` 可放在命令前或参数末尾。也可设置环境变量 `JINGJIAN_LANG`，优先级低于命令行。CLI 默认中文，独立于桌面选择。英文界面生成的交接命令会显式带 `--lang en`。机器字段、编号、工程内容和路径与语言无关。
+
+## 从素材和脚本开始调色
 
 ~~~powershell
-& $jj init .\初剪.jjp .\A.mp4 .\B.mp4 .\环境声.wav --keep 8
-& $jj brief .\初剪.jjp --script .\脚本.txt
-& $jj pack .\初剪.jjp .\交接.zip --script .\脚本.txt --proxies
+& $jj init .\初剪.jjp .\A.mp4 .\B.mp4 .\环境声.wav --keep 8 --script .\脚本.txt
+& $jj brief .\初剪.jjp
+& $jj pack .\初剪.jjp .\交接.zip --proxies
 ~~~
 
-`init` 创建有素材箱、空时间线的工程。已有工程时直接用 `brief`。`--keep` 为 5～10 的整数，默认 8，原版与当前版都算。`brief` 和 `pack` 支持 `--assets ID1,ID2`。需要探测 8 个及以上文件时，命令行向标准错误流报告读取进度。同时最多读取两个文件，素材顺序保持不变。清单含完整时间线参数及 `versionPolicy`，素材筛选只影响素材表、代理与参考帧。`--script` 支持最多 16000 个 UTF-16 代码单元的 UTF-8 文本，文件不超过 128 KiB。
+`init` 创建有素材箱、空时间线的工程。`init --script` 将文字存入工程。已有工程时直接用 `brief`。`brief` 和 `pack` 默认读取工程内脚本，另给 `--script` 时只替换本次交接文字。`--keep` 为 5～10 的整数，默认 8，原版与当前版都算。`brief` 和 `pack` 支持 `--assets ID1,ID2`。需要探测 8 个及以上文件时，命令行向标准错误流报告读取进度。同时最多读取两个文件，素材顺序保持不变。清单含完整时间线参数及 `versionPolicy`，素材筛选只影响素材表、代理与参考帧。`--script` 支持最多 16000 个 UTF-16 代码单元的 UTF-8 文本，文件不超过 128 KiB。
 
 `brief --local` 显式输出所选素材的本机路径，仅用于有本机文件权限的可信助手。`pack` 禁用该选项。代理以素材箱所选范围为准，默认不包含。视频代理最长边不超过 640 像素，15 fps，H.264，存在音轨时带 AAC。音频素材导出 AAC。参考帧为 JPEG，通常每个视频三张，极短片段一张。
 
@@ -48,6 +52,31 @@ if ($LASTEXITCODE -eq 0) { & $jj stage .\初剪.jjp --plan .\plan.json }
 `summary.skipped` 列出保护项和注意事项。工程号不符、基准过期、试图移动锁定镜头起点、超限或认识不了的操作都会被拒绝。遇到冲突，请以用户已改过的工程重新出清单。不要手改 `base`，也不要为删除旧版而扫描用户磁盘。
 
 新工程的当前态是原版，首次采纳时保存为原版快照。之后保留最早原版和最新的若干版。载入时会将缺少保护标志的旧工程中最早留存的一版视作原版。只看阶段预览不占版本。`apply` 明确另存的文件要由用户管理，镜笺只轮换工程内部快照。
+
+## 格式与导出
+
+~~~powershell
+& $jj formats
+& $jj render .\工作副本.jjp .\预览.m4v --fps 24
+& $jj render .\工作副本.jjp .\静音.mp4 --mute
+& $jj render .\工作副本.jjp .\交片.mov --codec prores
+& $jj render .\工作副本.jjp .\网页.webm --edge 1280
+& $jj audio .\工作副本.jjp .\混音.mp3
+& $jj audio .\工作副本.jjp .\混音.flac
+~~~
+
+`formats` 返回应用支持的组合，包含 `id`、`ext`、`codec`、`encoder`、`audio`、`label` 和 `detail`。机器实际能否导出还受 FFmpeg 的编译选项、驱动和硬件限制。
+
+| 扩展名 | `render` 默认编码 | 其他 `--codec` 选项 | 声音 |
+| --- | --- | --- | --- |
+| `.mp4` | `h264` | `hevc`、`nvenc` | AAC |
+| `.m4v`、`.mkv` | `h264` | — | AAC |
+| `.mov` | `prores` 422 HQ | `prores4444`、`h264` | ProRes 用 24 位 PCM，H.264 用 AAC |
+| `.webm` | `vp9` | — | Opus |
+
+`.m4v` 使用 MP4 家族容器，保留可用的音轨。所有视频均可加 `--mute` 关闭声音。ProRes 4444 用于 4:4:4 色度采样，不生成透明通道。`nvenc` 需要兼容 NVIDIA 硬件。
+
+`audio` 仅输出时间线混音，48 kHz 双声道。按扩展名选择 WAV、AIFF、FLAC（24 位）、M4A / AAC、MP3（256 kbps）或 Opus（160 kbps）。没有可用音轨时会提示错误。该命令需要包含画面轨的工程。
 
 ## 渲染与早期补丁
 
@@ -104,4 +133,4 @@ if ($LASTEXITCODE -eq 0) { & $jj stage .\初剪.jjp --plan .\plan.json }
 & $jj report .\cut-02.jjp .\proof.jpg --time 1.5 --detail
 ~~~
 
-`--time` 表示当前源素材的秒数。`--edge` 只缩小长边。`--codec` 可选 `h264`、`nvenc`、`prores` 与 `prores4444`，前两种使用 MP4，后两种使用 MOV。默认保留已有输出，`--force` 允许替换指定的输出文件。空时间线可使用助手方案新增镜头。全局 LUT 不含空间遮罩、声音或构图。
+`--time` 表示当前源素材的秒数。`--edge` 只缩小长边。编码组合见上表。默认保留已有输出，`--force` 允许替换指定的输出文件。空时间线可使用助手方案新增镜头。全局 LUT 不含空间遮罩、声音或构图。
