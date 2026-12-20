@@ -294,7 +294,7 @@ const item = () => P?.clips[P.active],
 const clip = () => (item() ? asset(item().source)?.meta : null),
   sound = () => P?.sounds[activeSound]
 const region = () => state()?.regions[activeRegion],
-  grade = () => region()?.grade ?? state()?.grade
+  grade = () => (editingLook() ? currentStyle() : (region()?.grade ?? state()?.grade))
 const pose = () => edit()[poseKey]
 const dur = (q) => Math.max(0, (q.end - q.start) / q.speed)
 const partLen = (z) => dur(z.state.edit)
@@ -303,6 +303,15 @@ function offset(i = P.active) {
   let t = 0
   for (let j = 0; j < i; j++) t += partLen(P.clips[j])
   return t
+}
+// Chromium truncates seeks to microseconds. At e.g. 4/24 s that can show frame 3.
+// Nudge only the player's exact frame-boundary seeks, never project times or audio.
+function monitorTime(time, meta) {
+  if (!meta.fps || meta.audioOnly || time <= 0 || time >= meta.duration) return time
+  const frame = Math.round(time * meta.fps)
+  return Math.abs(time * meta.fps - frame) < 0.00001
+    ? Math.min(meta.duration, frame / meta.fps + 0.00005)
+    : time
 }
 function sourceTime() {
   return P
@@ -369,14 +378,21 @@ function versionRecord(name) {
     version: P.version,
     at: stamp(),
     state: state(),
+    look: P.look ?? null,
+    manualLook: P.manualLook ?? [],
     clips: P.clips,
     sounds: P.sounds,
     markers: P.markers,
     active: P.active,
   })
 }
+// Snapshots are immutable once archived. Share them across empty-document undos too.
+function copyBlank(doc) {
+  const { history, versions, ...fields } = doc
+  return { ...clone(fields), history: history.slice(), versions: versions.slice() }
+}
 function capture() {
-  if (!P) return blankDoc ? { empty: clone(blankDoc) } : null
+  if (!P) return blankDoc ? { empty: copyBlank(blankDoc) } : null
   syncP()
   const { clips, sounds, markers, active, title, version, note, versions } = P
   return {
@@ -387,6 +403,10 @@ function capture() {
     title,
     version,
     note,
+    look: clone(P.look ?? null),
+    manualLook: clone(P.manualLook ?? []),
+    assistantCopy: !!P.assistantCopy,
+    versionLimit: versionLimit(),
     versions: versions.slice(),
     history: P.history.slice(),
     current,
@@ -394,18 +414,57 @@ function capture() {
     activeRegion,
   }
 }
+// Bound every route into undo/redo, including repeated assistant trials and blank restores.
+// Count shared version objects once per stack. UTF-16 JSON size is an estimate, not a heap limit.
+const editSizes = new WeakMap()
+function editSize(entry, snapshot = false) {
+  if (!editSizes.has(entry)) {
+    const data = snapshot ? { ...entry, history: undefined, versions: undefined } : entry
+    editSizes.set(entry, JSON.stringify(data).length * 2)
+  }
+  return editSizes.get(entry)
+}
+function rememberEdit(stack, record, budget = 40 * 1024 * 1024) {
+  stack.push(record)
+  let size = 0
+  const counted = new Set()
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const doc = stack[i].empty || stack[i]
+    size += editSize(doc, true)
+    for (const step of [...doc.versions, ...doc.history]) {
+      if (counted.has(step)) continue
+      counted.add(step)
+      size += editSize(step)
+    }
+    if (i < stack.length - 1 && (stack.length - i > 72 || size > budget)) {
+      stack.splice(0, i + 1)
+      break
+    }
+  }
+}
 function begin() {
   if (P && !beginState) beginState = capture()
 }
 function commit(name, writeLog = true) {
   if (!P || !beginState) return
-  undos.push(beginState)
-  if (undos.length > 72) undos.shift()
+  if (writeLog) {
+    saveOriginal(beginState)
+    protectManual(beginState)
+  }
+  rememberEdit(undos, beginState)
+  const bytes = Math.max(1, JSON.stringify([P.clips, P.sounds, P.markers]).length * 2)
   beginState = null
   redos = []
   if (writeLog) {
     P.history.push(versionRecord(name))
-    const max = Math.max(12, Math.min(100, Math.floor(2200 / Math.max(1, P.clips.length))))
+    const max = Math.max(
+      1,
+      Math.min(
+        versionLimit(),
+        Math.floor(1800 / Math.max(1, P.clips.length + P.sounds.length)),
+        Math.floor((12 * 1024 * 1024) / bytes)
+      )
+    )
     if (P.history.length > max) P.history = P.history.slice(-max)
   }
   markDirty()
@@ -427,11 +486,13 @@ function change(name, fn, writeLog = true) {
 }
 function restore(s) {
   if (!s) return
+  lookMode = false
+  lookDraft = null
   if (s.empty) {
-    let bin = currentDoc().bin
+    let bin = s.restoreBin ? s.empty.bin : currentDoc().bin
     closeSource()
     clearPlayers()
-    blankDoc = clone(s.empty)
+    blankDoc = copyBlank(s.empty)
     blankDoc.bin = bin
     P = null
     current = 0
@@ -465,8 +526,15 @@ function undo(forward = false) {
     other = forward ? undos : redos
   if (!list.length) return
   beginState = null
-  other.push(capture())
-  restore(list.pop())
+  const last = list.pop(),
+    here = capture()
+  if (last.bin || last.restoreBin) {
+    if (here.empty) here.restoreBin = true
+    else here.bin = clone(P.bin)
+    visibleMediaState = null
+  }
+  rememberEdit(other, here)
+  restore(last)
   markDirty()
 }
 function markDirty() {
@@ -479,17 +547,22 @@ function markDirty() {
 function scheduleDraft() {
   clearTimeout(draftTimer)
   const serial = ++draftSerial
-  draftTimer = setTimeout(async () => {
-    if (!dirty || !currentDoc() || serial !== draftSerial) return
-    try {
-      await rpc('draft', { project: payload() })
-      if (serial === draftSerial && dirty)
-        el('statusLabel').textContent =
-          '草稿已保存  ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
-    } catch (e) {
-      if (serial === draftSerial) toast('草稿写入失败，请检查存储位置', '存储设置', storageDialog, 7000)
-    }
-  }, 1200)
+  draftTimer = setTimeout(
+    async () => {
+      if (!dirty || !currentDoc() || serial !== draftSerial) return
+      try {
+        const saved = await rpc('draft', { project: payload() })
+        if (!saved) return
+        if (serial === draftSerial && dirty)
+          el('statusLabel').textContent =
+            '草稿已保存  ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+      } catch (e) {
+        if (serial === draftSerial)
+          toast('草稿保存失败 · ' + (e.message || '请检查存储位置'), '存储设置', storageDialog, 7000)
+      }
+    },
+    P && P.clips.length > 80 ? 2400 : 1200
+  )
 }
 function updateTitle() {
   el('projectName').textContent = currentDoc()?.title || '未命名工程'
@@ -508,7 +581,7 @@ function refresh(keepScroll = true) {
   current = clamp(current, 0, total())
   syncP()
   updateTitle()
-  paintLibrary()
+  syncLibraryUsage()
   paintPanel(keepScroll)
   paintTracks()
   stageSize()

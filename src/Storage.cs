@@ -11,6 +11,7 @@ namespace JingJian
     internal sealed class Storage
     {
         public string projects, output, cache, drafts;
+        public int cacheGiB = 8;
         internal static Storage At(string path) => new Storage { projects = Path.Combine(path, "工程"),
                                                                  output = Path.Combine(path, "成片"),
                                                                  cache = Path.Combine(path, "缓存"),
@@ -53,6 +54,7 @@ namespace JingJian
         }
         internal Storage Validate()
         {
+            cacheGiB = (int)J.Clamp(cacheGiB, 0, 512);
             cache = Check(cache);
             drafts = Check(drafts);
             output = Check(output);
@@ -101,6 +103,7 @@ namespace JingJian
             }
             dataRoot = Path.Combine(storage.cache, "JingJianData");
             Directory.CreateDirectory(dataRoot);
+            _ = Task.Run(() => ScreenBank.Prune(dataRoot, storage.cacheGiB, true));
             draft = Path.Combine(storage.drafts, "draft-" + key + ".jjp");
             recentFile = Path.Combine(dataRoot, "recent.txt");
             session = Path.Combine(dataRoot, "media-" + key);

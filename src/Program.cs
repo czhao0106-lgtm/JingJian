@@ -17,7 +17,7 @@ using Dict = System.Collections.Generic.Dictionary<string, object>;
 [assembly:AssemblyTitle("镜笺 · 调色与剪辑")]
 [assembly:AssemblyDescription("可复现的本地调色、自由选区和剪辑工作台")]
 [assembly:AssemblyProduct("镜笺")]
-[assembly:AssemblyVersion("2.0.0.0")]
+[assembly:AssemblyVersion("2.1.0.0")]
 namespace JingJian
 {
     internal static class Entry
@@ -36,6 +36,8 @@ namespace JingJian
             var pref = Environment.GetEnvironmentVariable("JINGJIAN_HOME");
             if (!String.IsNullOrWhiteSpace(pref) && Path.IsPathRooted(pref))
                 return J.LocalPath(pref);
+            if (File.Exists(Path.Combine(folder, "installed.flag")))
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JingJian");
             string local = Path.Combine(folder, "JingJianData");
             if (Directory.Exists(local))
                 return local;
@@ -69,6 +71,19 @@ namespace JingJian
         public static string Cache => Home;
         public static string Engine =>
             Path.Combine(Home, "runtime", typeof(Entry).Module.ModuleVersionId.ToString("N").Substring(0, 12));
+        internal static string CliPath()
+        {
+            string bundled = Path.Combine(Engine, "jingjian-cli.exe");
+            string stable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "jingjian-cli.exe");
+            try
+            {
+                if (File.Exists(stable) && new FileInfo(stable).Length == new FileInfo(bundled).Length
+                    && File.ReadAllBytes(stable).SequenceEqual(File.ReadAllBytes(bundled)))
+                    return stable;
+            }
+            catch (IOException) { }
+            return bundled;
+        }
         static void Unpack(string engine)
         {
             Directory.CreateDirectory(engine);
@@ -492,7 +507,8 @@ namespace JingJian
             {
                 if (e.Source != Origin || closing)
                     return;
-                var q = J.Read<Dict>(e.WebMessageAsJson);
+                string raw = e.WebMessageAsJson;
+                var q = raw.Length > 64000 ? await Task.Run(() => J.Read<Dict>(raw)) : J.Read<Dict>(raw);
                 id = (int)q.Num("id");
                 string action = q.Str("cmd");
                 string[] drop = action == "drop" && e.AdditionalObjects != null
@@ -500,7 +516,17 @@ namespace JingJian
                                     : null;
                 object result = await InvokeRequest(q, action, drop);
                 if (id > 0)
-                    Send(new { id, result });
+                {
+                    if (action == "choose" || action == "drop" || action == "init" || action == "preparePlan" ||
+                        action == "monitor" || action == "previewItems" || action == "stepPreview" || action == "proof")
+                    {
+                        string response = await Task.Run(() => J.Json(new { id, result }));
+                        if (!closing && web != null)
+                            web.PostWebMessageAsJson(response);
+                    }
+                    else
+                        Send(new { id, result });
+                }
             }
             catch (OperationCanceledException)
             {
@@ -536,7 +562,7 @@ namespace JingJian
                 opened = true;
                 return new { opened = openedData,
                              initialError,
-                             cliPath = Path.Combine(Entry.Engine, "jingjian-cli.exe"),
+                             cliPath = Entry.CliPath(),
                              draft = recover != null,
                              recent = Recent(),
                              defaults = new State() };
@@ -550,6 +576,7 @@ namespace JingJian
                 dirty = false;
                 projectFile = null;
                 bank = new LutBank();
+                ResetMonitors();
                 assets.Clear();
                 Text = "镜笺   ·   调色与剪辑";
                 return new { recent = Recent(), draft = LatestDraft() != null };
@@ -571,6 +598,22 @@ namespace JingJian
                                       return (object)result;
                                   });
             }
+            case "incoming": {
+                // File metadata and parsing can stall on slow drives. Keep the window responsive.
+                string openFile = projectFile;
+                return await Task.Run(() => Incoming(openFile, q));
+            }
+            case "readPlan":
+                return ReadProposal(q);
+            case "preparePlan":
+                return await PrepareProposal(q);
+            case "pack":
+                return await ExportBrief(q);
+            case "monitor":
+                return await MonitorFile(q.Str("path"));
+            case "cancelMonitor":
+                ResetMonitors();
+                return true;
             case "folders":
                 return await FolderCmd(q);
             case "dirty":
@@ -600,7 +643,7 @@ namespace JingJian
                     if (folder == null)
                         return null;
                     paths = Directory.EnumerateFiles(folder)
-                                .Where(Clip.Supported)
+                                .Where(Clip.Supported).Take(201)
                                 .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase)
                                 .ToArray();
                     if (paths.Length == 0)
@@ -614,7 +657,7 @@ namespace JingJian
                     paths = paths
                                 .SelectMany(f => Directory.Exists(f)
                                                      ? Directory.EnumerateFiles(f)
-                                                           .Where(Clip.Supported)
+                                                           .Where(Clip.Supported).Take(201)
                                                            .OrderBy(v => v, StringComparer.CurrentCultureIgnoreCase)
                                                            .AsEnumerable()
                                                      : new[] { f })
@@ -624,6 +667,11 @@ namespace JingJian
                 }
                 if (paths == null || paths.Length == 0 || String.IsNullOrEmpty(paths[0]))
                     return null;
+                var references = J.As<string[]>(q.Get("refs")) ?? new string[0];
+                if (references.Length > 0 && references.Concat(paths.Select(J.LocalPath))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(Project.MaxSources + 1).Count() > Project.MaxSources)
+                    throw new Exception("此次导入未开始。工程还可以加入 " +
+                        Math.Max(0, Project.MaxSources - references.Length) + " 个不同素材，含版本最多 500 个。");
                 return await Busy(ct => LoadMedia(paths, mode, ct));
             }
             case "preset": {
@@ -701,7 +749,8 @@ namespace JingJian
             case "proof":
                 return await Output(q, action);
             case "copy": {
-                string text = J.Limit(q.Str("text"), 16000);
+                string text = q.Str("text");
+                if (text.Length > 48000) throw new Exception("交接文字过长，请缩短脚本或减少选择的素材。");
                 if (text.Length != 0)
                     Clipboard.SetText(text);
                 return true;

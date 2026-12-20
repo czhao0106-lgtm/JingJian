@@ -3,6 +3,7 @@
 param(
     [string]$VisualStudio = '',
     [switch]$TestWindow,
+    [switch]$TestSetup,
     [switch]$CheckJavaScript,
     [switch]$RebuildIcon
 )
@@ -22,8 +23,8 @@ try {
     if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw '找不到 Roslyn C# 编译器，请安装 .NET 桌面构建工具。' }
     $env:JJ_VS = $VisualStudio
     $common = @('/nologo','/platform:x64','/unsafe','/langversion:latest','/optimize+','/codepage:65001',
-                '/deterministic','/r:System.Web.Extensions.dll','/r:System.Drawing.dll')
-    foreach ($dir in @('build\engine','app')) {
+                '/deterministic','/r:System.Web.Extensions.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll')
+    foreach ($dir in @('build\engine','app\engine')) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 
@@ -51,12 +52,18 @@ try {
     & '.\src\native\compile.cmd'
     if ($LASTEXITCODE -ne 0) { throw 'C++ 像素引擎编译失败。' }
 
-    $shared = @('Model','Sequence','Lut','Color','Pixels','Media','Render','Report') |
+    $shared = @('Model','Sequence','Lut','Color','Pixels','Media','Render','Report','Assist','Brief','Plan') |
         ForEach-Object { "src\$_.cs" }
-    & $compiler @common @shared 'src\Cli.cs' /target:exe /out:build\engine\jingjian-cli.exe
+    $schema = '/resource:skills\jingjian\references\plan-v1.schema.json,jingjian.plan-v1.schema.json'
+    & $compiler @common @shared $schema 'src\Cli.cs' /target:exe /out:build\engine\jingjian-cli.exe
     if ($LASTEXITCODE -ne 0) { throw '命令行工具编译失败。' }
 
-    $resources = @()
+    if (-not $TestWindow) {
+        foreach ($file in @('jingjian-cli.exe','JingJianPixels.dll')) {
+            Copy-Item -LiteralPath (Join-Path 'build\engine' $file) -Destination 'app\engine' -Force
+        }
+    }
+    $resources = @($schema)
     $ui = Get-ChildItem -LiteralPath src\ui -File | Sort-Object Name
     foreach ($file in $ui) {
         if ($file.Extension -notin @('.js','.css','.html','.png')) { continue }
@@ -69,14 +76,15 @@ try {
     $embed = @(
         'build\engine\jingjian-cli.exe', 'build\engine\JingJianPixels.dll',
         'vendor\WebView2\Microsoft.Web.WebView2.Core.dll', 'vendor\WebView2\WebView2Loader.dll',
-        'licenses\Tabler-LICENSE.txt', 'licenses\WebView2-LICENSE.txt', 'licenses\WebView2-NOTICE.txt'
+        'licenses\Tabler-LICENSE.txt', 'licenses\WebView2-LICENSE.txt', 'licenses\WebView2-NOTICE.txt',
+        'licenses\Cross-Toolchain-NOTICE.txt', 'LICENSE'
     )
     foreach ($file in $embed) {
         $resources += "/resource:$file,bin.$([IO.Path]::GetFileName($file))"
     }
     $desktop = @('/target:winexe','/win32icon:src\assets\jingjian.ico','/r:System.Windows.Forms.dll',
               '/r:vendor\WebView2\Microsoft.Web.WebView2.Core.dll',
-              'src\Program.cs','src\Files.cs','src\Storage.cs','src\ScreenBank.cs')
+              'src\Program.cs','src\Files.cs','src\Storage.cs','src\ScreenBank.cs','src\StudioAssist.cs')
     $exe = 'app\镜笺.exe'
     if ($TestWindow) {
         $desktop += @('/define:QA','tests\WindowCheck.cs')
@@ -84,6 +92,16 @@ try {
     }
     & $compiler @common @shared @desktop @resources "/out:$exe"
     if ($LASTEXITCODE -ne 0) { throw '桌面程序编译失败。如果程序正在运行，请退出后再试。' }
+    if (-not $TestWindow) {
+        & $compiler @common /target:winexe /win32icon:src\assets\jingjian.ico /r:System.Windows.Forms.dll tools\Setup.cs /out:Setup.exe
+        if ($LASTEXITCODE -ne 0) { throw '安装器编译失败。' }
+        if ($TestSetup) {
+            & $compiler @common /target:exe /r:System.Windows.Forms.dll tools\Setup.cs tests\SetupCheck.cs /main:JingJian.Setup.SetupCheck /out:build\SetupCheck.exe
+            if ($LASTEXITCODE -ne 0) { throw '安装器测试编译失败。' }
+            & '.\build\SetupCheck.exe'
+            if ($LASTEXITCODE -ne 0) { throw '安装器测试失败。' }
+        }
+    }
     Get-Item -LiteralPath $exe | Select-Object FullName,Length,LastWriteTime
 } finally {
     $env:JJ_VS = $previousVS

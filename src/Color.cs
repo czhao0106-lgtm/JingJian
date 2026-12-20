@@ -245,9 +245,17 @@ namespace JingJian
             Buffer.BlockCopy(shorts, 0, src, 0, src.Length);
             return Convert.ToBase64String(src);
         }
-        public void SaveCube(string path, int n = 65)
+        public void SaveCube(string path, int n = 65, ColorPipe look = null)
         {
             var grid = Grid(n);
+            if (look != null)
+                for (int k = 0; k < grid.Length; k += 3)
+                {
+                    look.Pixel(grid[k], grid[k + 1], grid[k + 2], out var red, out var green, out var blue);
+                    grid[k] = (float)red;
+                    grid[k + 1] = (float)green;
+                    grid[k + 2] = (float)blue;
+                }
             string tmp = J.TempFor(path);
             try
             {

@@ -112,7 +112,7 @@ namespace JingJian
                          "custom:1080:1920", "custom:3840:2160", "custom:2160:3840" }
                      .Contains(canvas))
                 throw new Exception("工程画幅无效。");
-            var p = new Project { title = name, blank = true, fps = fps, canvas = canvas };
+            var p = new Project { projectId = Guid.NewGuid().ToString("N"), title = name, blank = true, fps = fps, canvas = canvas };
             var temp = J.TempFor(file);
             try
             {
@@ -125,7 +125,7 @@ namespace JingJian
             }
             return await LoadMedia(new[] { file }, "project", ct);
         }
-        async Task<Asset> Prepare(string path, int i, int count, CancellationToken ct, bool metadataOnly = false)
+        async Task<Asset> Prepare(string path, int i, int count, CancellationToken ct, bool metadataOnly = false, bool background = false)
         {
             path = J.LocalPath(path);
             long stamp = File.GetLastWriteTimeUtc(path).Ticks;
@@ -139,8 +139,8 @@ namespace JingJian
                 var entry = await Task.Run(
                     () =>
                     {
-                        var meta = Media.Probe(path, ct);
-                        var strip = Media.Thumbnail(meta, ct);
+                        var meta = ScreenBank.Probe(dataRoot, path, ct);
+                        var strip = ScreenBank.Poster(dataRoot, meta, ct);
                         return new Asset { meta = meta, stamp = stamp,
                                            timeline =
                                                new { strip, count = strip.Length == 0 ? 0 : 1, wave = new int[0] } };
@@ -157,17 +157,18 @@ namespace JingJian
                 () =>
                 {
                     string sub = count > 1 ? "   " + (i + 1) + " / " + count : "";
-                    Progress(i / (double)count, "读取 " + Path.GetFileName(path) + sub);
-                    var c = Media.Probe(path, ct);
+                    Action<double, string> report = (v, t) => { if (!background) Progress(v, t); };
+                    report(i / (double)count, "读取 " + Path.GetFileName(path) + sub);
+                    var c = ScreenBank.Probe(dataRoot, path, ct);
                     if (ScreenBank.Available(dataRoot, c, folder, out string cached, out object strip))
                     {
-                        Progress((i + 1d) / count, "读取监看缓存" + sub);
+                        report((i + 1d) / count, "读取监看缓存" + sub);
                         return new Asset { meta = c,
                                            url = "https://" + MediaHost + "/" + tag + "/" + Path.GetFileName(cached),
                                            timeline = strip };
                     }
-                    string proxy = Media.Proxy(c, folder, (v, t) => Progress((i + .86 * v) / count, t + sub), ct);
-                    Progress((i + .9) / count, "生成缩略图与波形" + sub);
+                    string proxy = Media.Proxy(c, folder, (v, t) => report((i + .86 * v) / count, t + sub), ct);
+                    report((i + .9) / count, "生成缩略图与波形" + sub);
                     object timeline;
                     try
                     {
@@ -178,6 +179,7 @@ namespace JingJian
                         timeline = new { strip = "", wave = new int[0], count = 0 };
                     }
                     ScreenBank.Save(dataRoot, c, proxy, timeline);
+                    ScreenBank.Prune(dataRoot, storage.cacheGiB);
                     return new Asset { meta = c,
                                        url = "https://" + MediaHost + "/" + tag + "/" + Path.GetFileName(proxy),
                                        timeline = timeline };
@@ -226,8 +228,29 @@ namespace JingJian
                                  .Where(s => !string.IsNullOrWhiteSpace(s))
                                  .Distinct(StringComparer.OrdinalIgnoreCase)
                                  .ToArray();
-                if (wanted.Length > 500)
-                    throw new Exception("工程引用的素材过多。");
+                if (wanted.Length > Project.MaxSources)
+                {
+                    // Recovery for oversized 2.0 projects. The original file always remains intact.
+                    var live = new HashSet<string>(p.Paths(), StringComparer.OrdinalIgnoreCase);
+                    var firstVersion = p.versions.FirstOrDefault();
+                    if (firstVersion?.originalBin != null) live.UnionWith(firstVersion.originalBin.Select(a => a.source));
+                    if (firstVersion?.clips != null) live.UnionWith(firstVersion.clips.Select(a => a.source));
+                    if (firstVersion?.sounds != null) live.UnionWith(firstVersion.sounds.Select(a => a.source));
+                    if (live.Count > Project.MaxSources)
+                        throw new Exception("当前时间线和原版共引用超过 500 个素材，无法同时恢复。请先拆分原工程。");
+                    if (MessageBox.Show(this, "此旧工程超过 500 个不同素材。是否恢复原版、当前时间线和容量内的素材箱？" +
+                                        "恢复副本会略去中间版本、调整过程和超出的未用素材，原文件保留。", "作为恢复副本打开",
+                                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                        throw new OperationCanceledException();
+                    p.history.Clear();
+                    p.versions = p.versions.Take(1).ToList();
+                    p.bin = p.bin.Where(b => live.Contains(b.source)).Concat(
+                        p.bin.Where(b => !live.Contains(b.source)).Take(Project.MaxSources - live.Count)).ToList();
+                    used = live;
+                    wanted = p.Paths(true).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    relinked = true;
+                }
+                p.CheckLimits();
                 foreach (string s in wanted)
                 {
                     long bytes = p.clips.FirstOrDefault(z => J.Same(z.source, s))?.sourceBytes ??
@@ -272,6 +295,8 @@ namespace JingJian
             if (p != null)
             {
                 lazy.UnionWith(p.bin.Select(x => x.source));
+                if (p.versions.FirstOrDefault()?.originalBin != null)
+                    lazy.UnionWith(p.versions[0].originalBin.Select(a => a.source));
                 lazy.ExceptWith(p.Paths());
                 foreach (var v in p.versions.Concat(p.history))
                 {
@@ -281,24 +306,43 @@ namespace JingJian
                         lazy.ExceptWith(v.sounds.Select(x => x.source));
                 }
             }
-            for (int i = 0; i < need.Count; i++)
+            // Limit concurrent FFmpeg work. Keep the user's selection order even when reads finish out of order.
+            var ordered = new Asset[need.Count];
+            var missing = new string[need.Count];
+            var bin = p?.bin.ToDictionary(z => z.source, StringComparer.OrdinalIgnoreCase);
+            int next = 0;
+            using (var queue = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                var path = need[i];
-                var light = mode == "bin" || lazy.Contains(path);
-                try
+                async Task Worker()
                 {
-                    var old = p?.bin.FirstOrDefault(z => J.Same(z.source, path));
-                    if (light && old != null && old.sourceBytes > 0 && old.sourceBytes != new FileInfo(path).Length)
-                        throw new IOException();
-                    items.Add(await Prepare(path, i, need.Count, ct, light));
+                    try
+                    {
+                        while (next < need.Count)
+                        {
+                            queue.Token.ThrowIfCancellationRequested();
+                            int i = next++;
+                            string path = need[i];
+                            var optional = mode == "bin" || lazy.Contains(path);
+                            try
+                            {
+                                BinItem old = null;
+                                bin?.TryGetValue(path, out old);
+                                if (optional && old != null && old.sourceBytes > 0 && old.sourceBytes != new FileInfo(path).Length)
+                                    throw new IOException("素材大小已改变。");
+                                ordered[i] = await Prepare(path, i, need.Count, queue.Token, true);
+                            }
+                            catch (Exception ex) when (optional && !queue.IsCancellationRequested && (need.Count > 1 || isProject))
+                            {
+                                missing[i] = Path.GetFileName(path) + "  " + J.Limit(ex.Message, 100);
+                            }
+                        }
+                    }
+                    catch { queue.Cancel(); throw; }
                 }
-                catch (Exception ex) when (light && !ct.IsCancellationRequested)
-                {
-                    if (mode == "bin" && need.Count == 1)
-                        throw;
-                    skipped.Add(Path.GetFileName(path) + "  " + J.Limit(ex.Message, 100));
-                }
+                await Task.WhenAll(Worker(), Worker());
             }
+            items.AddRange(ordered.Where(a => a != null));
+            skipped.AddRange(missing.Where(a => a != null));
             if (items.Count == 0 && mode == "bin")
                 throw new Exception("没有找到可读取的素材。\n" + String.Join("\n", skipped.Take(3)));
             ct.ThrowIfCancellationRequested();
@@ -332,7 +376,11 @@ namespace JingJian
                         staged.Load(p);
                     },
                     ct);
+                ResetMonitors();
                 bank = staged;
+                var livePaths = new HashSet<string>(items.Select(z => z.meta.path), StringComparer.OrdinalIgnoreCase);
+                foreach (var stale in assets.Keys.Where(k => !livePaths.Contains(k)).ToList())
+                    assets.Remove(stale);
                 dirty = relinked || mode == "recover";
                 DiscardDraft();
                 projectFile = isProject && mode != "recover" && !relinked &&
@@ -346,7 +394,8 @@ namespace JingJian
                 }
                 Text = "镜笺    ·    " + p.title;
             }
-            return new { assets = items,      project = p,      mode, skipped, projectFile, relinked, dirty,
+            return new { assets = items, project = p, mode, skipped, projectFile, relinked, dirty,
+                         trimmed = p?.trimmedOnLoad ?? false,
                          luts = bank.Names(), recent = Recent() };
         }
         Dictionary<string, Clip> Table() => assets.ToDictionary(z => z.Key, z => z.Value.meta,
@@ -443,14 +492,22 @@ namespace JingJian
         }
         async Task<object> Output(Dict q, string action)
         {
-            var p = J.As<Project>(q.Get("project"));
+            long generation = Interlocked.Read(ref draftGeneration);
+            var selectedBank = bank;
             var tab = Table();
-            p.BindAll(tab);
+            var p = await Task.Run(() =>
+            {
+                var project = J.As<Project>(q.Get("project"));
+                project.BindAll(tab);
+                project.CheckLimits();
+                return project;
+            });
+            if (action == "draft" && (generation != Interlocked.Read(ref draftGeneration) || selectedBank != bank))
+                return false;
             if (p.IsBlank() && (action != "draft" && (action != "output" || q.Str("kind") != "project")))
                 throw new Exception("请先把视频加入时间线。");
             var c = p.IsBlank() ? null : tab[p.source];
             var settings = J.As<RenderSettings>(q.Get("options")) ?? new RenderSettings();
-            var selectedBank = bank;
             string kind = q.Str("kind", "project");
             if (action == "draft")
             {
@@ -495,6 +552,8 @@ namespace JingJian
                 closePending = false;
                 return null;
             }
+            if (kind == "project" && J.As<bool>(q.Get("newCopy")) && File.Exists(path))
+                throw new Exception("请为试剪或精简后的工程选择新文件名，保留已有工程。");
             if (p.Paths(true).Any(s => J.Same(s, path)))
                 throw new Exception("请保留素材，另选导出位置。");
             await Busy(ct => Task.Run(
@@ -518,7 +577,7 @@ namespace JingJian
                                else if (kind == "audio")
                                    Render.Audio(p, path, Progress, ct);
                                else if (kind == "cube")
-                                   new ColorPipe(p.state.grade, selectedBank).SaveCube(path);
+                                   new ColorPipe(p.state.grade, selectedBank).SaveCube(path, 65, p.CurrentLook() == null ? null : new ColorPipe(p.CurrentLook(), selectedBank));
                                else if (kind == "still" || kind == "report")
                                {
                                    using (var still = new Stills(c, p, selectedBank, ct, kind == "report" ? 2400 : 0,

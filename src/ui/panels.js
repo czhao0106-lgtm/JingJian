@@ -40,6 +40,7 @@ function syncSliders() {
   bindings.forEach((s, i) => syncOne(i))
 }
 function targetPrefix() {
+  if (editingLook()) return '全片风格 · '
   return tab === 'color' && region() ? region().name + ' · ' : ''
 }
 function applyBinding(i, raw, done = false) {
@@ -86,14 +87,20 @@ function gradePanel() {
   const q = grade()
   const target = region()
     ? `<div class="targetLine"><button class="flat selected" data-cmd="returnArea">${icon('lasso')}${esc(region().name)}</button>${button('global', '回到全局', 'arrow-back-up', 'flat')}</div>`
-    : `<div class="targetLine"><b>${icon('layers-intersect')} 全局调色</b><div class="tools">${button('auto', '灰片起调', 'exposure', 'flat action', '根据当前片段采样，不推断相机 Log')}${button('resetColor', '', 'rotate-2', 'flat', '重置当前调色')}</div></div>`
+    : `<div class="targetLine"><b>${icon('layers-intersect')} 镜头调色</b><div class="tools">${button('auto', '灰片起调', 'exposure', 'flat action', '根据当前片段采样，不推断相机 Log')}${button('resetColor', '', 'rotate-2', 'flat', '重置当前调色')}</div></div>`
   let content =
-    target +
+    (region() ? target : gradeHeader(target)) +
     segmentButtons(
       { base: '基础', curves: '曲线', hsl: 'HSL', wheels: '色轮', lut: 'LUT' },
       sub,
       'sub',
       'gradeNav'
+    )
+  if (editingLook())
+    content += section(
+      '全片风格',
+      slider(q, 'intensity', '风格强度', 0, 100, 1, 100, '%') +
+        '<p class="hint">在单镜头调色与选区之后生效。已锁调色的镜头保留锁定时的风格。</p>'
     )
   if (region() && !region().enabled)
     content += `<div class="notice">该选区已关闭。${button('regionEnable', '启用选区', '', 'flat action')}</div>`
@@ -180,9 +187,10 @@ function gradePanel() {
           '<p class="hint">包含全局调色和输入 LUT。选区和剪辑仅保存在工程中。</p>'
       )
   }
-  content += section('混合', slider(q, 'intensity', '调色强度', 0, 100, 1, 100, '%'), {
-    tools: region() ? button('resetColor', '', 'rotate-2', 'flat', '重置该选区调色') : '',
-  })
+  if (!editingLook())
+    content += section('混合', slider(q, 'intensity', '调色强度', 0, 100, 1, 100, '%'), {
+      tools: region() ? button('resetColor', '', 'rotate-2', 'flat', '重置该选区调色') : '',
+    })
   if (!region())
     content += `<div class="inset two">${button('copyGrade', '复制调色', 'copy', 'subtle')}${button('pasteGrade', '粘贴调色', 'clipboard', 'subtle')}</div><div class="inset">${button('preset', '从其他工程读取调色', 'folder-open', 'flat fill')}</div>`
   return content

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="skin.css" />
     <link rel="stylesheet" href="keyframes.css" />
     <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="assistant.css" />
   </head>
   <body class="at-home">
     <section id="startPage" aria-label="镜笺首页">
@@ -50,7 +51,7 @@
         </div>
         <div class="welcomeFoot">
           <span><i data-icon="device-floppy"></i>工程保存在本机，素材按原路径引用</span
-          ><span class="numeric">v2.0</span>
+          ><span class="numeric">v2.1</span>
         </div>
       </div>
     </section>
@@ -82,6 +83,14 @@
         ><i data-icon="pencil"></i>
       </button>
       <div class="file-actions">
+        <button
+          id="assistantBtn"
+          class="subtle"
+          data-cmd="handoff"
+          title="交给本机助手、导出交接包或导入方案"
+        >
+          <i data-icon="layers-intersect"></i><span>AI 助手</span><b id="assistantBadge" hidden></b>
+        </button>
         <button class="flat ib" data-cmd="folders" title="存储设置"><i data-icon="settings"></i></button>
         <button class="flat ib" data-cmd="help" title="使用说明与快捷键  F1">
           <i data-icon="help-circle"></i>
@@ -175,6 +184,9 @@
           </div>
         </div>
         <div id="stage">
+          <div id="monitorWait" hidden>
+            <span id="monitorLabel"></span><button data-cmd="cancelMonitor" class="flat">取消</button>
+          </div>
           <div id="empty" hidden>
             <i data-icon="video-plus"></i>
             <h1>时间线还是空的</h1>
@@ -384,6 +396,9 @@
     <script src="projects.js"></script>
     <script src="workspace.js"></script>
     <script src="library.js"></script>
+    <script src="previews.js"></script>
+    <script src="versions.js"></script>
+    <script src="assistant.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

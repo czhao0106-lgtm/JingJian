@@ -52,3 +52,14 @@ recent.txt
 *.aac
 *.jpg
 *.jpeg
+*.jjp.ai.json
+*.ai.json
+brief.json
+plan.json
+__pycache__/
+*.pyc
+playwright-report/
+test-results/
+*.gray
+*.bundle
+.ruff_cache/

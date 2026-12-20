@@ -16,7 +16,7 @@ namespace JingJian
         public static T Read<T>(string s) => Serializer().Deserialize<T>(s);
         public static T As<T>(object x) => x == null ? default(T) : Serializer().ConvertToType<T>(x);
         public static string Json(object x) => Serializer().Serialize(x);
-        public static T Clone<T>(T item) => Read<T>(Json(item));
+        public static T Clone<T>(T item) => ReferenceEquals(item, null) ? default(T) : Read<T>(Json(item));
         public static object Get(this IDictionary<string, object> d, string name)
         {
             object v;
@@ -329,6 +329,19 @@ namespace JingJian
     {
         public int active;
         public string version = "";
+        public bool original, empty;
+        public List<BinItem> originalBin;
+        public Grade look;
+        public List<string> manualLook = new List<string>();
+        public List<string> details = new List<string>();
+        internal Step CopyPaths()
+        {
+            var step = (Step)MemberwiseClone();
+            step.clips = clips?.Select(a => a.CopyPath()).ToList();
+            step.sounds = sounds?.Select(a => a.CopyPath()).ToList();
+            step.originalBin = originalBin?.Select(a => a.CopyPath()).ToList();
+            return step;
+        }
         public List<Part> clips;
         public List<Sound> sounds;
         public List<Marker> markers;
@@ -358,12 +371,13 @@ namespace JingJian
         public long sourceBytes;
         public double time;
         public State state = new State();
+        internal bool trimmedOnLoad;
         public List<Step> versions = new List<Step>(), history = new List<Step>();
         public List<Marker> markers = new List<Marker>();
         public Dictionary<string, LutRecord> luts = new Dictionary<string, LutRecord>();
         public static Project New(Clip c)
         {
-            var p = new Project { title = Path.GetFileNameWithoutExtension(c.name),
+            var p = new Project { projectId = Guid.NewGuid().ToString("N"), title = Path.GetFileNameWithoutExtension(c.name),
                                   time = Math.Min(c.Last, c.duration * .33) };
             p.Fix(c);
             return p;
@@ -383,6 +397,7 @@ namespace JingJian
             state = state ?? new State();
             state.Fix(c);
             Sync(c);
+            look?.Fix();
             if (versions == null || history == null || markers == null || versions.Count > 120 || history.Count > 300 ||
                 markers.Count > 500)
                 throw new Exception("工程记录数量超出限制。");
@@ -411,6 +426,9 @@ namespace JingJian
             var p = J.Read<Project>(File.ReadAllText(path, Encoding.UTF8));
             if (p == null || p.format != "jingjian/1" || (!p.IsBlank() && string.IsNullOrWhiteSpace(p.source)))
                 throw new Exception("无法识别镜笺工程，请检查格式和素材路径。");
+            int limit = Math.Min(10, Math.Max(5, p.versionLimit));
+            p.trimmedOnLoad = (p.versions?.Count ?? 0) >= limit || (p.history?.Count ?? 0) > limit;
+            p.NormalizeVersions();
             p.MapPaths(src =>
                        {
                            if (string.IsNullOrWhiteSpace(src))
@@ -419,6 +437,7 @@ namespace JingJian
                                src = Path.Combine(Path.GetDirectoryName(path), src);
                            return J.LocalPath(src);
                        });
+            p.EnsureIds();
             return p;
         }
         public void Save(string path, Clip c, LutBank bank)
@@ -429,14 +448,24 @@ namespace JingJian
                 Fix(c);
             if (c != null && J.Same(path, c.path))
                 throw new Exception("工程不能覆盖原片。");
-            var tmp = J.Clone(this);
+            EnsureIds();
+            CheckLimits();
+            // Only paths change during serialization. Do not round-trip the entire undo history.
+            var tmp = (Project)MemberwiseClone();
+            tmp.clips = clips.Select(a => a.CopyPath()).ToList();
+            tmp.sounds = sounds.Select(a => a.CopyPath()).ToList();
+            tmp.bin = bin.Select(a => a.CopyPath()).ToList();
+            tmp.versions = versions.Select(a => a.CopyPaths()).ToList();
+            tmp.history = history.Select(a => a.CopyPaths()).ToList();
             tmp.luts = bank.Export(LutIds());
             tmp.MapPaths(s => J.Same(Path.GetDirectoryName(s), Path.GetDirectoryName(Path.GetFullPath(path)))
                                   ? Path.GetFileName(s)
                                   : s);
-            string body = J.Pretty(J.Json(tmp));
+            string body = J.Json(tmp);
+            if (body.Length < 512 * 1024)
+                body = J.Pretty(body);
             if (J.Utf8.GetByteCount(body) > 96L * 1024 * 1024)
-                throw new Exception("内嵌 LUT 过多，请减少版本再保存。");
+                throw new Exception("工程已超过 96 MiB。请减少历史版本、关键帧或内嵌 LUT 后另存。");
             J.WriteAtomic(path, body);
         }
     }

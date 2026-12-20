@@ -11,12 +11,16 @@ function applyLoad(data) {
     draftSerial++
     closeSource()
     clearPlayers()
+    clearMediaCache()
+    resetAssistant()
+    saveProposalAs = !!data.trimmed || !!data.relinked || data.mode === 'recover'
     media.clear()
     undos = []
     redos = []
     beginState = null
     blankDoc = null
     P = project
+    trimVersions(P)
     projectFile = data.projectFile || null
     dirty = !!data.dirty
     clearTimeout(toastTimer)
@@ -34,6 +38,8 @@ function applyLoad(data) {
     el('trackScroll').scrollLeft = 0
     for (const a of assets) media.set(a.meta.path, a)
     openWorkspace(data)
+    if (data.trimmed)
+      toast('旧工程超过保留上限，已保留原版和最近版本。保存时另存，原文件不变。', '', null, 10000)
     if (!P.clips.length) {
       blankDoc = P
       P = null
@@ -60,6 +66,7 @@ function applyLoad(data) {
     if (data.mode === 'recover') toast('已打开自动草稿，请另存为正式工程')
     return
   }
+  assertCapacity(assets)
   for (const a of assets) media.set(a.meta.path, a)
   if (currentDoc() && assets.length) libraryAdd(assets, data.mode === 'bin')
   if (data.mode === 'bin' || !P || !assets.length) return
@@ -146,7 +153,10 @@ async function loadMedia(mode = 'new', files = null, index = 0) {
     if (!(await createDocument())) return
   }
   if (['new', 'project', 'recent', 'recover', 'reload'].includes(mode) && !(await confirmReplace())) return
-  const data = await busy('正在读取素材', () => rpc(files ? 'drop' : 'choose', { mode, index }, files))
+  const refs = ['bin', 'folder', 'sound', 'replaceSound', 'append'].includes(mode)
+    ? [...referencedPaths()]
+    : []
+  const data = await busy('正在读取素材', () => rpc(files ? 'drop' : 'choose', { mode, index, refs }, files))
   applyLoad(data)
   if (data?.skipped?.length)
     toast(
@@ -169,7 +179,13 @@ async function saveProject(asNew = false) {
   try {
     const res = await busy(
       '正在保存工程',
-      () => rpc('output', { kind: 'project', asNew, project: payload() }),
+      () =>
+        rpc('output', {
+          kind: 'project',
+          asNew: asNew || saveProposalAs,
+          newCopy: saveProposalAs,
+          project: payload(),
+        }),
       false
     )
     if (!res) {
@@ -177,6 +193,7 @@ async function saveProject(asNew = false) {
       return null
     }
     projectFile = res.path
+    saveProposalAs = false
     recent = res.recent
     if (changedAt === seq) {
       dirty = false
@@ -382,7 +399,7 @@ async function storageDialog() {
   const info = await rpc('folders', { action: 'get' })
   let paths = clone(info.folders)
   const titles = { projects: '工程', output: '成片和对比图', cache: '预览与运行缓存', drafts: '自动草稿' }
-  const rows = Object.keys(paths)
+  const rows = Object.keys(titles)
     .map(
       (k) =>
         `<div class="folderRow"><div class="line"><b>${titles[k]}</b><span class="muted" data-free="${k}">${esc(info.free[k])}</span></div><div class="pathEdit"><input aria-label="${titles[k]}目录" data-folder="${k}" type="text" value="${esc(paths[k])}"><button data-pick="${k}" class="subtle">选择</button><button class="ib flat" data-reveal="${k}" title="打开已保存的位置">${icon('folder-open')}</button></div></div>`
@@ -391,14 +408,15 @@ async function storageDialog() {
   const result = await dialog(
     '存储设置',
     `<div class="line"><p class="muted">可以一次设置四个目录，也可以分别选择。</p><button class="subtle" id="allFolders">${icon('folders')} 选择总目录</button></div>
- <div class="folderList">${rows}</div><p class="hint">工程记录引用原文件，不复制整段素材。改位置后，已有工程和成片留在原处。缓存目录在下次启动时生效。</p>${info.restart ? '<div class="notice">已更改缓存位置，重启后生效。</div>' : ''}`,
+ <div class="folderList">${rows}</div><label class="field">代理缓存上限（GiB，0 表示不自动清理）<input type="number" min="0" max="512" step="1" id="cacheGiB" value="${Number(paths.cacheGiB ?? 8)}"></label><p class="hint">工程记录引用原文件，不复制整段素材。改位置后，已有工程和成片留在原处。缓存目录在下次启动时生效。</p>${info.restart ? '<div class="notice">已更改缓存位置，重启后生效。</div>' : ''}`,
     [
       { text: '取消' },
       {
         text: '保存位置',
         primary: true,
         get: async () => {
-          for (let k in paths) paths[k] = $(`[data-folder="${k}"]`).value.trim()
+          paths.cacheGiB = clamp(Math.round(+el('cacheGiB').value), 0, 512)
+          for (let k of Object.keys(titles)) paths[k] = $(`[data-folder="${k}"]`).value.trim()
           return await rpc('folders', { action: 'save', folders: paths })
         },
       },
@@ -413,7 +431,7 @@ async function storageDialog() {
       el('allFolders').onclick = () =>
         guarded(async () => {
           let data = await rpc('folders', { action: 'pick', field: 'all', path: paths.projects })
-          if (data) for (let k in data) show(k, data[k])
+          if (data) for (let k of Object.keys(titles)) show(k, data[k])
         })
       $$('[data-pick]').forEach(
         (b) =>
@@ -436,15 +454,10 @@ async function snapshot() {
   pause()
   let name = await promptText('留存一个版本', '给这一版起名', P.version || '初稿', false, 72)
   if (!name) return
-  if (P.versions.length >= 100) return toast('版本较多，请先整理后再留存')
   change(
     '留存版本',
     () => {
-      P.versions.push(versionRecord(name))
-      const m = /^V(\d+)$/i.exec(P.version)
-      P.version = m
-        ? 'V' + String(+m[1] + 1).padStart(2, '0')
-        : 'V' + String(P.versions.length + 1).padStart(2, '0')
+      archiveVersion(versionRecord(name))
       logSub = 'versions'
     },
     false
@@ -453,21 +466,29 @@ async function snapshot() {
 }
 function restoreStep(a) {
   if (!a) return
+  if (a.empty) return restoreEmptyVersion(a)
   change(
     '恢复 · ' + a.name,
     () => {
+      archiveVersion(versionRecord(P.version))
+      if (a.originalBin?.length) {
+        beginState.bin = clone(P.bin)
+        restoreOriginalBin(a)
+      }
       if (a.clips?.length) {
         P.clips = clone(a.clips)
         P.sounds = clone(a.sounds || [])
         P.active = clamp(a.active || 0, 0, P.clips.length - 1)
         if (a.markers) P.markers = clone(a.markers)
       }
+      P.look = clone(a.look ?? null)
+      P.manualLook = clone(a.manualLook ?? [])
+      lookMode = false
       item().state = clone(a.state)
       activeSound = -1
       activeRegion = -1
       poseKey = 'first'
       P.note = a.note || ''
-      P.version = a.version || P.version
       current = offset() + clamp((a.time - edit().start) / edit().speed, 0, partLen(item()))
     },
     false
@@ -500,30 +521,6 @@ async function editMarker(i = -1) {
   )
   switchTab('log')
 }
-async function handoff() {
-  if (!P) return
-  pause()
-  if (dirty || !projectFile) {
-    if (!(await saveProject())) return
-  }
-  let intro = `请用镜笺处理这个工程，保留当前版本，并将每一步修改写入新工程的过程记录。\n工程文件：${projectFile}\n本机镜笺接口：${cliPath}\n当前片段：${P.active + 1}，原片时间 ${tc(sourceTime())}\n`
-  let remarks = P.markers
-    .filter((m) => !m.done)
-    .map((m) => `${markerTime(m) < 0 ? '已裁去' : tc(markerTime(m))} ${m.text}`)
-    .join('\n')
-  let text = intro + (remarks ? `待处理意见\n${remarks}\n` : '') + '请另存为可继续编辑的新版本。'
-  const v = await dialog(
-    '交给助手继续调整',
-    `<p class="message">复制工程位置和本机命令行工具路径，发给能访问本机文件的助手，再补充修改要求。</p><textarea id="taskText" rows="8">${esc(text)}</textarea><p class="hint">这一步只复制文字，不会上传素材。换电脑使用时，需要一并提供原始素材和工程。</p>`,
-    [{ text: '取消' }, { text: '复制给助手', primary: true, get: () => el('taskText').value }],
-    'medium'
-  )
-  if (v) {
-    await rpc('copy', { text: v })
-    toast('已复制工程位置和修改要求')
-  }
-}
-
 function inspectStep(a) {
   const b = a.clips?.[a.active || 0]
   const currentPart = b || item()
@@ -535,6 +532,7 @@ function inspectStep(a) {
     sourceBytes: currentPart.sourceBytes,
     time: a.time,
     state: a.state,
+    look: a.look ?? null,
     version: a.version || P.version,
     note: a.note || '',
     clips: a.clips?.length ? a.clips : [currentPart],
@@ -639,12 +637,20 @@ async function reviewHistory(index = 0, run = true, group = 'history') {
     el('stepMeta').textContent =
       `片段 ${(a.active || 0) + 1}  ·  ${tc(a.clips?.length ? a.clips.slice(0, a.active).reduce((v, b) => v + partLen(b), 0) + (a.time - a.state.edit.start) / a.state.edit.speed : a.time)}  ·  ${a.version || P.version}`
     el('stepNote').textContent = a.note || ''
-    el('stepValues').innerHTML = diffWords(a)
+    el('stepValues').innerHTML =
+      diffWords(a) + (a.details || []).map((v) => '<p class="hint">' + esc(v) + '</p>').join('')
     el('stepValues').parentNode.scrollTop = 0
     el('stepPrev').disabled = active === 0
     el('stepNext').disabled = active === list.length - 1
     el('stepImg').hidden = true
     el('stepMessage').hidden = false
+    if (a.empty) {
+      el('stepMessage').textContent = '开剪前 · 空时间线，素材箱保留'
+      el('stepMeta').textContent = a.version
+      el('stepValues').replaceChildren()
+      advanceStep()
+      return
+    }
     el('stepMessage').textContent = '正在读取当时的画面…'
     try {
       let value = cache.get(active)

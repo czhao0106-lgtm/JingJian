@@ -44,6 +44,8 @@ async function toStartPage() {
   let result = await rpc('home')
   closeSource()
   clearPlayers()
+  clearMediaCache()
+  resetAssistant()
   media.clear()
   P = blankDoc = projectFile = beginState = null
   undos = []
@@ -140,6 +142,8 @@ function openWorkspace(data) {
   toggleBin(true)
 }
 function setBlank(empty) {
+  tracksSignature = null
+  if (empty) lookMode = false
   document.body.classList.toggle('blank', empty)
   el('blankTrack').hidden = !empty
   el('empty').hidden = !empty
@@ -180,11 +184,12 @@ async function emptyTimeline() {
     ))
   )
     return
-  undos.push(capture())
+  rememberEdit(undos, capture())
   redos = []
   beginState = null
   closeSource()
   clearPlayers()
+  archiveVersion(versionRecord(P.version))
   blankDoc = P
   P = null
   Object.assign(blankDoc, {

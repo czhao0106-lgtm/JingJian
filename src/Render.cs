@@ -27,7 +27,7 @@ namespace JingJian
             int w = c.width, h = c.height;
             var data = Media.Decode(c, time, w, h, token);
 
-            var engine = new PixelEngine(p.state, c, bank);
+            var engine = new PixelEngine(p.state, c, bank, p.CurrentLook());
             token.ThrowIfCancellationRequested();
             byte[] result = new byte[checked(dim[0] * dim[1] * 6)];
             if (needBefore)
@@ -107,6 +107,10 @@ namespace JingJian
             long limit = (long)Math.Round(length * Hz);
             byte[] input = new byte[64 * 1024], current = new byte[input.Length];
             float[] a = new float[input.Length / 4], b = new float[a.Length];
+            var disk = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(file)));
+            if (disk.IsReady && disk.AvailableFreeSpace < limit * 8)
+                throw new IOException("输出磁盘空间不足，仅混音临时文件就需要 " +
+                                      (limit * 8 / 1048576d).ToString("0.0") + " MiB。");
             using (var mix = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536))
             {
                 mix.SetLength(limit * 8);
@@ -227,11 +231,11 @@ namespace JingJian
                 J.Clean(mixFile);
             }
         }
-        static void EmitPart(Clip c, State state, LutBank bank, int[] size, double fps, int count, int prior, int total,
+        static void EmitPart(Clip c, State state, Grade look, LutBank bank, int[] size, double fps, int count, int prior, int total,
                              Proc write, Stream writeStream, Action<double, string> progress, CancellationToken token)
         {
             var e = state.edit;
-            var engine = new PixelEngine(state, c, bank);
+            var engine = new PixelEngine(state, c, bank, look);
             double start = Media.FrameTime(c, e.start);
             var dec = Media.Input(c, Math.Max(0, start - .00001), e.end - start + Math.Max(.08, 2.0 / c.fps));
             string sampleRate =
@@ -404,7 +408,7 @@ namespace JingJian
                             token.ThrowIfCancellationRequested();
                             var part = p.clips[i];
                             progress?.Invoke(.1 + .86 * prior / count, "渲染片段  " + (i + 1) + " / " + p.clips.Count);
-                            EmitPart(table[part.source], part.state, bank, size, fps, counts[i], prior, count, write,
+                            EmitPart(table[part.source], part.state, p.EffectiveLook(part), bank, size, fps, counts[i], prior, count, write,
                                      stream, progress, token);
                             prior += counts[i];
                         }

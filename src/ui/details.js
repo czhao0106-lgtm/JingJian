@@ -84,6 +84,7 @@ function editPanel() {
     c = clip(),
     s = sound()
   let head = `<div class="targetLine"><b>${icon(s ? 'music' : 'movie')}${s ? '声音 ' + (activeSound + 1) : '片段 ' + (P.active + 1) + ' / ' + P.clips.length}</b><div class="tools">${button('duplicate', '', 'copy', 'flat', '复制片段')}${button('remove', '', 'trash', 'flat', '移除片段')}</div></div><div class="clipMeta"><b title="${esc(s ? s.source : z.source)}">${esc(s ? s.sourceName : c.name)}</b><span class="numeric">${s ? tc(dur(s)) + '  ·  ' + num(s.speed, 2) + '×' : frameLabel(c) + '  ·  ' + c.bitDepth + ' bit'}</span></div>`
+  head += protectionRow(s || z, !!s)
   if (s) {
     let len = dur(s)
     return (
@@ -173,7 +174,17 @@ function logPanel() {
   let html = `<div class="targetLine"><b>${icon('versions')}${esc(P.version || '当前版本')}</b>${button('rename', '编辑信息', 'pencil', 'flat')}</div>`
   html += `<div class="inset"><p class="commentPreview">${esc(P.note || '还没有写修改说明，导出对比图时可自动列出改动。')}</p>
  <div class="two">${button('snapshot', '留存版本', 'versions', 'subtle')}${button('handoff', '交给助手', 'copy', 'subtle')}</div></div>`
-  html += `<div class="inset">${segmentButtons({ versions: '版本 ' + P.versions.length, history: '过程 ' + P.history.length, marks: '意见 ' + P.markers.length }, logSub, 'log')}</div>`
+  html += `<div class="inset">${segmentButtons({ versions: '版本 ' + (P.versions.length + 1), history: '过程 ' + P.history.length, marks: '意见 ' + P.markers.length }, logSub, 'log')}</div>`
+  if (logSub === 'versions')
+    html +=
+      '<div class="inset">' +
+      button(
+        'versionCap',
+        '原版常驻 · 已用 ' + (P.versions.length + 1) + ' / ' + versionLimit() + ' 版',
+        'settings',
+        'flat fill'
+      ) +
+      '</div>'
   if (P.history.length && logSub !== 'marks')
     html += '<div class="inset">' + button('replay', '回放调整过程', 'player-play', 'subtle fill') + '</div>'
   if (logSub === 'marks')
@@ -190,13 +201,14 @@ function logPanel() {
         let t = markerTime(a)
         html += `<div class="entry ${a.done ? 'complete' : ''}"><div class="rowItem"><input type="checkbox" data-done="${i}" ${a.done ? 'checked' : ''} title="已处理"><button class="flat jump numeric" data-jump="${i}" ${t < 0 ? 'disabled' : ''}>${t >= 0 ? tc(t) : '已裁去'}</button><button class="flat action" data-reviewclip="${i}" ${t < 0 ? 'disabled' : ''} title="回看这个镜头，结束后停回意见时间">${icon('player-play')}回看</button><div class="tools"><button class="flat ib" data-markedit="${i}" title="编辑">${icon('pencil')}</button><button class="flat ib" data-markdel="${i}" title="删除意见">${icon('x')}</button></div></div><p>${esc(a.text)}</p></div>`
       } else
-        html += `<div class="entry"><div class="rowItem"><b>${esc(a.name || a.version || '记录')}</b><button data-inspect="${i}" class="flat ib" title="只预览，不修改工程">${icon('eye')}</button><button data-restore="${i}" class="flat action">${icon('arrow-back-up')}恢复</button>${logSub === 'versions' ? `<button class="flat ib" data-versiondel="${i}" title="删除版本">${icon('x')}</button>` : ''}</div><div class="entrySub">${esc(a.version || '')}  ·  片段 ${1 + (a.active || 0)}  ·  ${tc(a.time)}  ·  ${esc((a.at || '').slice(-8))}</div>${a.note && (logSub === 'versions' || !i || a.note !== list[i - 1]?.note) ? `<p>${esc(a.note)}</p>` : ''}</div>`
+        html += `<div class="entry"><div class="rowItem"><b>${esc((a.original ? '原版 · ' : '') + (a.empty ? '空时间线' : a.name || a.version || '记录'))}</b><button data-inspect="${i}" class="flat ib" title="只预览，不修改工程">${icon('eye')}</button><button data-restore="${i}" class="flat action">${icon('arrow-back-up')}恢复</button>${logSub === 'versions' && !a.original && i > 0 ? `<button class="flat ib" data-versiondel="${i}" title="删除版本">${icon('x')}</button>` : ''}</div><div class="entrySub">${esc(a.version || '')}  ·  片段 ${1 + (a.active || 0)}  ·  ${tc(a.time)}  ·  ${esc((a.at || '').slice(-8))}</div>${a.note && (logSub === 'versions' || !i || a.note !== list[i - 1]?.note) ? `<p>${esc(a.note)}</p>` : ''}</div>`
     }
     html += '</div>'
   }
   return html
 }
 function switchTab(t) {
+  if (t !== 'color') lookMode = false
   tool = ''
   drawing = null
   if (t === 'area') {
@@ -217,7 +229,16 @@ function paintPanel(keepScroll = true) {
   $$('[data-tab]').forEach((b) => markSelected(b, b.dataset.tab === tab))
   el('scopes').hidden = tab !== 'color' || !P
   if (!P) {
-    panel.innerHTML = '<div class="emptyText"><b>等待素材</b><p>导入镜头后即可调色或剪辑。</p></div>'
+    panel.innerHTML =
+      '<div class="emptyText"><b>等待素材</b><p>导入镜头后即可调色或剪辑。</p></div>' +
+      (blankDoc
+        ? '<div class="inset">' +
+          button('versionCap', '原版常驻 · 最多 ' + versionLimit() + ' 版', 'settings', 'flat fill') +
+          (blankDoc.versions.some((a) => a.clips?.length)
+            ? button('recoverVersion', '从版本恢复时间线', 'versions', 'subtle fill')
+            : '') +
+          '</div>'
+        : '')
     return
   }
   panel.innerHTML =
@@ -341,7 +362,8 @@ panel.addEventListener('click', (e) =>
     if (d.reviewclip != null) await auditionMarker(+d.reviewclip)
     if (d.markdel != null) change('删除意见', () => P.markers.splice(+d.markdel, 1), false)
     if (d.markedit != null) await editMarker(+d.markedit)
-    if (d.versiondel != null) change('删除版本', () => P.versions.splice(+d.versiondel, 1), false)
+    if (d.versiondel != null && +d.versiondel > 0 && !P.versions[+d.versiondel]?.original)
+      change('删除版本', () => P.versions.splice(+d.versiondel, 1), false)
     if (d.inspect != null) await reviewHistory(+d.inspect, false, logSub)
     if (d.restore != null) restoreStep((logSub === 'versions' ? P.versions : P.history)[+d.restore])
   })

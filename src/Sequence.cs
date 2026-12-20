@@ -109,6 +109,10 @@ namespace JingJian
         public int width, height;
         public double duration, fps;
         public bool linked = true;
+        public bool lockGrade, lockEdit;
+        public List<string> manual = new List<string>();
+        public Grade pinnedLook;
+        internal Part CopyPath() => (Part)MemberwiseClone();
         public State state = new State();
         public static Part From(Clip c, State s = null)
         {
@@ -139,7 +143,9 @@ namespace JingJian
         public string id = Guid.NewGuid().ToString("N"), source = "", sourceName = "";
         public long sourceBytes;
         public double at, start, end = -1, speed = 1, volume = 100, fadeIn = 0, fadeOut = 0, duration;
-        public bool muted;
+        public bool muted, lockEdit;
+        public List<string> manual = new List<string>();
+        internal Sound CopyPath() => (Sound)MemberwiseClone();
         public double Length => Math.Max(0, end - start) / speed;
         public static Sound From(Clip c, double at, Edit e = null)
         {
@@ -173,6 +179,8 @@ namespace JingJian
     }
     public sealed class BinItem
     {
+        public string id = "";
+        internal BinItem CopyPath() => (BinItem)MemberwiseClone();
         public string source = "", sourceName = "";
         public long sourceBytes;
         public double start, end = -1;
@@ -263,6 +271,9 @@ namespace JingJian
             if (archived)
                 foreach (var v in versions.Concat(history))
                 {
+                    if (v.originalBin != null)
+                        foreach (var item in v.originalBin)
+                            yield return item.source;
                     if (v.clips != null)
                         foreach (var p in v.clips)
                             yield return p.source;
@@ -285,6 +296,9 @@ namespace JingJian
                 s.source = map(s.source);
             foreach (var v in versions.Concat(history))
             {
+                if (v.originalBin != null)
+                    foreach (var item in v.originalBin)
+                        item.source = map(item.source);
                 if (v.clips != null)
                     foreach (var p in v.clips)
                         p.source = map(p.source);
@@ -303,6 +317,7 @@ namespace JingJian
             }
             if (bin == null)
                 bin = new List<BinItem>();
+            EnsureIds();
             foreach (var item in bin)
                 if (table.TryGetValue(item.source, out var meta))
                     item.Bind(meta);
@@ -349,11 +364,12 @@ namespace JingJian
                                                                         .Where(q => q?.grade != null)
                                                                         .Select(q => q.grade.lut)
                                                                         .Concat(new[] { s.grade?.lut }))
+                                                   .Concat(LookIds())
                                                    .Where(id => !string.IsNullOrWhiteSpace(id))
                                                    .Distinct();
         public Step Snapshot(string name)
         {
-            return new Step { name = name,
+            return new Step { name = name, empty = IsBlank(), look = J.Clone(look), manualLook = new List<string>(manualLook),
                               note = note,
                               at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                               time = time,

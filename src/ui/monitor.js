@@ -41,6 +41,7 @@ function shaderSource() {
  in vec2 coord;
  out vec4 result;
  uniform sampler2D original;uniform highp sampler3D cube0;
+ uniform highp sampler3D cube7;uniform float n7;uniform int applyLook;
  uniform float n0;uniform vec3 xx;uniform vec3 yy;uniform int layerCount;
  uniform int inspect;uniform int showMask;uniform float split;
  ${names}
@@ -51,6 +52,7 @@ function shaderSource() {
   vec3 lin=texture(cube0,(c*(n0-1.)+.5)/n0).rgb;
   float vInspect=0.;
   ${layers}
+  if(applyLook==1)lin=texture(cube7,(lin*(n7-1.)+.5)/n7).rgb;
   if(showMask==2&&inspect>=0){result=vec4(vec3(vInspect),1.);return;}
   vec3 col=coord.x<split?c:lin;
   if(showMask==1&&inspect>=0)col=mix(col,vec3(1.,.23,.26),vInspect*.52);
@@ -114,8 +116,8 @@ function initRenderer() {
   let identity = []
   for (let b = 0; b < 2; b++)
     for (let g = 0; g < 2; g++) for (let r = 0; r < 2; r++) identity.push(r, g, b, 1)
-  for (let i = 0; i < 7; i++) {
-    samplers[i] = tex(i + 1, 'cube' + i, gl.TEXTURE_3D)
+  for (let i = 0; i < 8; i++) {
+    samplers[i] = tex(i === 7 ? 14 : i + 1, 'cube' + i, gl.TEXTURE_3D)
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 2, 2, 2, 0, gl.RGBA, gl.FLOAT, new Float32Array(identity))
     gl.uniform1f(loc('n' + i), 2)
   }
@@ -192,7 +194,13 @@ function maskTexture(r, c) {
 }
 function updateLook() {
   if (!P || !rendererReady) return
-  latestLook = { entry: item().id, state: clone(state()), c: clip(), request: ++requestCounter }
+  latestLook = {
+    entry: item().id,
+    look: clone(effectiveLook() ?? null),
+    state: clone(state()),
+    c: clip(),
+    request: ++requestCounter,
+  }
   if (updateQueue) return
   updateQueue = true
   ;(async () => {
@@ -201,15 +209,19 @@ function updateLook() {
         const job = latestLook
         latestLook = null
         const layers = job.state.regions
-        const [cubes, masks] = await Promise.all([
+        const [cubes, masks, finalGrade] = await Promise.all([
           Promise.all([job.state.grade, ...layers.map((r) => r.grade)].map(gradeTexture)),
           Promise.all(layers.map((r) => (keyed(r) ? {} : maskTexture(r, job.c)))),
+          job.look?.intensity > 0 ? gradeTexture(job.look) : null,
         ])
         if (!P || job.entry !== item().id || !rendererReady) continue
+        gl.uniform1i(loc('applyLook'), finalGrade ? 1 : 0)
+        if (finalGrade) cubes[7] = finalGrade
         for (let j = 0; j < cubes.length; j++) {
+          if (!cubes[j]) continue
           let { key, n, floats } = cubes[j]
           if (loadedKeys[j] === key) continue
-          gl.activeTexture(gl.TEXTURE1 + j)
+          gl.activeTexture(j === 7 ? gl.TEXTURE0 + 14 : gl.TEXTURE1 + j)
           gl.bindTexture(gl.TEXTURE_3D, samplers[j])
           gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, n, n, n, 0, gl.RGBA, gl.FLOAT, floats)
           gl.uniform1f(loc('n' + j), n)
@@ -314,6 +326,12 @@ function draw() {
   if (!P || !rendererReady) return
   const c = clip()
   if (!c) return
+  if (!asset(item().source)?.url) {
+    gl.clearColor(0.04, 0.04, 0.05, 1)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    overlay.replaceChildren()
+    return
+  }
   if (
     video &&
     video.readyState >= 2 &&

@@ -54,7 +54,7 @@ namespace JingJian
             public int w, h;
         }
         readonly List<Layer> layers = new List<Layer>();
-        public PixelEngine(State state, Clip c, LutBank bank) : this(state.grade, bank)
+        public PixelEngine(State state, Clip c, LutBank bank, Grade look = null) : this(state.grade, bank)
         {
             int[] size = Media.LimitSize(c, 3072);
             foreach (var r in state.regions.Where(t => t.enabled && (t.opacity > 0 || t.keys?.Count > 0)))
@@ -63,6 +63,10 @@ namespace JingJian
                                        weights = r.keys.Count > 0 ? null : Raster(r, size[0], size[1]), w = size[0],
                                        h = size[1] });
             }
+            // The final layer has full coverage. A 2x2 mask also works with the existing native ABI.
+            if (look != null && look.intensity > 0)
+                layers.Add(new Layer { region = new Region(), map = BuildGrid(look, bank),
+                                       weights = new byte[] { 255, 255, 255, 255 }, w = 2, h = 2 });
         }
         public const int GridSize = 65;
         readonly float[] grid;

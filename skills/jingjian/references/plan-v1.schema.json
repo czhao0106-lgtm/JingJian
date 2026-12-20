@@ -1,0 +1,489 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JingJian · jingjian/plan-1",
+  "description": "只包含本轮需要的改动。按最新交接清单复制 projectId 和 base。用 jingjian-cli check 核对动态约束。",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "jingjian/plan-1"
+    },
+    "projectId": {
+      "$ref": "#/$defs/id"
+    },
+    "base": {
+      "$ref": "#/$defs/id"
+    },
+    "stage": {
+      "type": "string",
+      "maxLength": 48
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 480
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shot"
+      },
+      "maxItems": 200
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      },
+      "maxItems": 200
+    },
+    "audio": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sound"
+      },
+      "maxItems": 200
+    },
+    "order": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "look": {
+      "$ref": "#/$defs/grade"
+    }
+  },
+  "required": [
+    "format",
+    "projectId",
+    "base"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "balance": {
+      "type": "number",
+      "minimum": -100,
+      "maximum": 100
+    },
+    "triplet": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/balance"
+      },
+      "maxItems": 3,
+      "minItems": 3
+    },
+    "grade": {
+      "type": "object",
+      "properties": {
+        "inputBlack": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45
+        },
+        "inputWhite": {
+          "type": "number",
+          "minimum": 55,
+          "maximum": 100
+        },
+        "exposure": {
+          "type": "number",
+          "minimum": -4,
+          "maximum": 4
+        },
+        "contrast": {
+          "$ref": "#/$defs/balance"
+        },
+        "midtones": {
+          "$ref": "#/$defs/balance"
+        },
+        "shadows": {
+          "$ref": "#/$defs/balance"
+        },
+        "highlights": {
+          "$ref": "#/$defs/balance"
+        },
+        "blacks": {
+          "$ref": "#/$defs/balance"
+        },
+        "whites": {
+          "$ref": "#/$defs/balance"
+        },
+        "temperature": {
+          "$ref": "#/$defs/balance"
+        },
+        "tint": {
+          "$ref": "#/$defs/balance"
+        },
+        "saturation": {
+          "$ref": "#/$defs/balance"
+        },
+        "vibrance": {
+          "$ref": "#/$defs/balance"
+        },
+        "fade": {
+          "$ref": "#/$defs/percent"
+        },
+        "rolloff": {
+          "$ref": "#/$defs/percent"
+        },
+        "intensity": {
+          "$ref": "#/$defs/percent"
+        },
+        "lutMix": {
+          "$ref": "#/$defs/percent"
+        },
+        "hsl": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/triplet"
+          },
+          "maxItems": 8,
+          "minItems": 8
+        },
+        "wheels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/triplet"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "curves": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "maxItems": 32,
+            "minItems": 2
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "pose": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -150,
+          "maximum": 150
+        },
+        "y": {
+          "type": "number",
+          "minimum": -150,
+          "maximum": 150
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 500
+        },
+        "angle": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "edit": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "$ref": "#/$defs/time"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "denoise": {
+          "$ref": "#/$defs/percent"
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "flipX": {
+          "type": "boolean"
+        },
+        "flipY": {
+          "type": "boolean"
+        },
+        "motion": {
+          "type": "boolean"
+        },
+        "fit": {
+          "type": "boolean"
+        },
+        "ease": {
+          "enum": [
+            "smooth",
+            "linear"
+          ]
+        },
+        "first": {
+          "$ref": "#/$defs/pose"
+        },
+        "last": {
+          "$ref": "#/$defs/pose"
+        }
+      },
+      "additionalProperties": false
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 3
+        },
+        "maxItems": 2,
+        "minItems": 2
+      },
+      "maxItems": 256,
+      "minItems": 3
+    },
+    "key": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/points"
+        },
+        "feather": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "opacity": {
+          "$ref": "#/$defs/percent"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "time",
+        "points"
+      ],
+      "additionalProperties": false
+    },
+    "region": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/points"
+        },
+        "feather": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "opacity": {
+          "$ref": "#/$defs/percent"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "kind": {
+          "enum": [
+            "ellipse",
+            "rect",
+            "free",
+            "polygon"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "invert": {
+          "type": "boolean"
+        },
+        "dx": {
+          "type": "number",
+          "minimum": -200,
+          "maximum": 200
+        },
+        "dy": {
+          "type": "number",
+          "minimum": -200,
+          "maximum": 200
+        },
+        "interpolation": {
+          "enum": [
+            "hold",
+            "linear",
+            "smooth"
+          ]
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "maxItems": 4096
+        },
+        "grade": {
+          "$ref": "#/$defs/grade"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "additionalProperties": false
+    },
+    "shot": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/id"
+        },
+        "edit": {
+          "$ref": "#/$defs/edit"
+        },
+        "grade": {
+          "$ref": "#/$defs/grade"
+        },
+        "linked": {
+          "type": "boolean"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          },
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "assetId"
+      ],
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "$ref": "#/$defs/id"
+        },
+        "edit": {
+          "$ref": "#/$defs/edit"
+        },
+        "grade": {
+          "$ref": "#/$defs/grade"
+        },
+        "linked": {
+          "type": "boolean"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          },
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "clipId"
+      ],
+      "additionalProperties": false
+    },
+    "sound": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/id"
+        },
+        "soundId": {
+          "$ref": "#/$defs/id"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "start": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "$ref": "#/$defs/time"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "fadeIn": {
+          "$ref": "#/$defs/time"
+        },
+        "fadeOut": {
+          "$ref": "#/$defs/time"
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "assetId"
+          ]
+        },
+        {
+          "required": [
+            "soundId"
+          ]
+        }
+      ]
+    }
+  }
+}

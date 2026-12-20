@@ -11,7 +11,7 @@ function filesMenu() {
       disabled: !currentDoc(),
       fn: () => saveProject(true),
     },
-    { text: '交给助手继续调整', icon: 'copy', disabled: !P, fn: handoff },
+    { text: '交给助手继续调整', icon: 'copy', disabled: !currentDoc(), fn: handoff },
     null,
     { text: '存储设置', icon: 'settings', fn: storageDialog },
     { text: '返回首页', icon: 'arrow-left', fn: toStartPage },
@@ -77,8 +77,12 @@ function helpDialog() {
       '拖动片段换序，拖边缘裁切。在剪辑页拖动画面平移，滚轮缩放。勾选起止运镜后可分别设置两个位置。原声可以分离或替换，独立音轨可移动和淡入淡出。',
     ],
     [
+      'AI 助手',
+      '导入素材后可直接交给本机助手，或导出 ZIP 给聊天助手。导入 plan.json 查看原片对比和改动，再载入试剪。调色页可改全片风格，保护设置可锁定镜头或解除手调保护。',
+    ],
+    [
       '版本和交付',
-      '记录页可留存一版、回看调整过程、添加定点意见。点「成片目录」打开导出文件夹。对比图在「导出视频」右侧的菜单里。选区和辅助线不会写进成片。',
+      '记录页可留存版本、回看过程、添加定点意见。默认保留 8 版，含原版和当前版，可设 5～10 版。原版不会被轮换。点「成片目录」打开导出文件夹。对比图在「导出视频」右侧的菜单里。选区和辅助线不会写进成片。',
     ],
   ]
   const keys = [
@@ -176,6 +180,12 @@ function resetKeys(list, label) {
   })
 }
 async function command(k, b) {
+  if (k === 'versionCap') return manageVersions()
+  if (k === 'recoverVersion') return recoverFromEmpty()
+  if (k === 'handoff') return handoff()
+  if (k === 'protectClip') return protectionDialog()
+  if (k === 'lookMode') return toggleLook()
+  if (k === 'cancelMonitor') return cancelMonitors()
   if (k === 'startPage') return toStartPage()
   if (k === 'create') return createDocument()
   if (k === 'save') return saveProject()
@@ -313,7 +323,8 @@ async function command(k, b) {
       return change('重置选中色相', () => (grade().hsl[pickedTone] = [0, 0, 0]))
     case 'resetColor':
       return change('重置调色', () => {
-        if (region()) region().grade = clone(defaults.grade)
+        if (editingLook()) P.look = clone(defaults.grade)
+        else if (region()) region().grade = clone(defaults.grade)
         else state().grade = clone(defaults.grade)
       })
     case 'chooseLut': {
@@ -332,12 +343,15 @@ async function command(k, b) {
     case 'clearLut':
       return change('移除 LUT', () => (grade().lut = ''))
     case 'copyGrade':
-      copiedGrade = clone(state().grade)
+      copiedGrade = clone(grade())
       return toast('已复制全局调色，选中其他片段即可粘贴')
     case 'pasteGrade': {
       if (!copiedGrade) return toast('请先从其他片段复制全局调色')
       if (copiedGrade.lut && !lutNames[copiedGrade.lut]) return toast('请从原工程读取调色，以同时带入 LUT')
-      return change('粘贴全局调色', () => (state().grade = clone(copiedGrade)))
+      return change('粘贴全局调色', () => {
+        if (editingLook()) P.look = clone(copiedGrade)
+        else state().grade = clone(copiedGrade)
+      })
     }
     case 'preset': {
       const data = await busy('读取工程调色', () => rpc('preset'), false)
@@ -345,7 +359,7 @@ async function command(k, b) {
       if (data.regions?.length > 6) throw Error('工程的选区数量异常。')
       lutNames = data.luts
       let both = false
-      if (data.regions?.length) {
+      if (data.regions?.length && !editingLook()) {
         let v = await dialog(
           '复用工程调色',
           '<p>是否一起替换当前片段的选区？位置会按原片宽高比例对齐。</p>',
@@ -360,7 +374,8 @@ async function command(k, b) {
         both = v === 'both'
       }
       change('从工程复用调色', () => {
-        state().grade = clone(data.grade)
+        if (editingLook()) P.look = clone(data.grade)
+        else state().grade = clone(data.grade)
         if (both) state().regions = clone(data.regions)
       })
       setMode('graded')
@@ -469,8 +484,6 @@ async function command(k, b) {
       return snapshot()
     case 'replay':
       return reviewHistory()
-    case 'handoff':
-      return handoff()
   }
 }
 document.addEventListener('click', (e) => {

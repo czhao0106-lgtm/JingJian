@@ -1,0 +1,203 @@
+#assistantBtn {
+  position: relative;
+  color: var(--accent);
+}
+#assistantBadge {
+  font: 11px var(--mono);
+  background: var(--accent);
+  color: #0f2e26;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+#monitorWait {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #181b1ef0;
+  border: 1px solid var(--strong);
+  box-shadow: 0 12px 48px #0005;
+  padding: 12px 16px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 90%;
+}
+#monitorLabel {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.lookTabs,
+.protectLine,
+.aiStats,
+.aiPolicy,
+.aiFrames,
+.aiCallout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.lookTabs,
+.protectLine {
+  padding: 9px 12px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lookTabs .choices {
+  flex: 1;
+}
+.lookTabs button,
+.protectLine button {
+  font-size: 12px;
+  padding: 0 9px;
+}
+.lookTabs button:disabled.selected {
+  opacity: 1;
+  cursor: default;
+}
+dialog.assistant {
+  width: 555px;
+}
+dialog.reviewPlan {
+  width: 800px;
+}
+.aiMethod {
+  padding: 3px;
+}
+.aiMethod button {
+  height: 30px;
+  font-size: 13px;
+}
+.aiHint,
+.aiPolicy {
+  margin: 10px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.aiPolicy {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 14px 0 0;
+}
+.aiPolicy button {
+  color: var(--accent);
+  flex: none;
+}
+#aiScript {
+  resize: vertical;
+  min-height: 86px;
+  max-height: 28vh;
+}
+.aiOption {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.aiCallout {
+  border-radius: 6px;
+  color: var(--accent);
+  background: var(--tint);
+  width: 100%;
+  height: auto;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+.aiStats {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.aiStats b {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 15px;
+}
+.aiNote {
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.planViewer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  gap: 3px;
+  margin: 12px 0 6px;
+  background: #141618;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.planViewer figure {
+  margin: 0;
+  height: clamp(135px, 25vh, 254px);
+  position: relative;
+  background: #0c0d0f;
+}
+.planViewer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.planViewer figcaption {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  border-radius: 4px;
+  color: white;
+  background: #16181bcc;
+  padding: 2px 9px;
+  font-size: 12px;
+}
+#aiLoading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: #15171bcc;
+  padding: 12px;
+}
+.aiFrames {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.aiFrames button {
+  font-size: 12px;
+}
+.aiSummary {
+  margin: 12px 0 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.aiDiff {
+  max-height: 15vh;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+.aiDiff:not(:empty) {
+  background: var(--well);
+  padding: 9px 12px;
+  border-radius: 6px;
+}
+.aiDiff .skipped {
+  color: var(--alert);
+}
+.reviewPlan .aiHint:last-of-type {
+  margin-bottom: 0;
+}
+@media (max-width: 1180px) {
+  #assistantBtn > .ico {
+    display: none;
+  }
+  #assistantBtn {
+    padding: 0 9px;
+  }
+}

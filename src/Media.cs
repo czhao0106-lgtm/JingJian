@@ -24,7 +24,9 @@ namespace JingJian
         public static string Tool(string name)
         {
             string here = AppDomain.CurrentDomain.BaseDirectory;
-            string[] dirs = { Path.Combine(here, "engine"), here,
+            string tools = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                        "JingJian", "Tools");
+            string[] dirs = { Path.Combine(here, "engine"), here, tools,
                               Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                            "Microsoft", "WindowsApps") };
             foreach (var dir in dirs.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')))
@@ -35,7 +37,7 @@ namespace JingJian
                 if (File.Exists(path))
                     return path;
             }
-            throw new Exception("未找到 " + name + "。请安装 FFmpeg 或把 ffmpeg.exe、ffprobe.exe 放进 engine 文件夹。");
+            throw new Exception("未找到 " + name + "。请将 FFmpeg 加入 PATH，或把 ffmpeg.exe 和 ffprobe.exe 放进 " + tools + "。");
         }
         public static string Quote(string s)
         {
@@ -394,16 +396,18 @@ namespace JingJian
             throw new Exception("预览转码失败，请检查素材。");
         }
         // Importing a bin reads a single still, not a full-length transcode.
-        public static string Thumbnail(Clip c, CancellationToken ct)
+        public static string Thumbnail(Clip c, CancellationToken ct, double? time = null, int edge = 248)
         {
             if (c.audioOnly)
                 return "";
             try
             {
-                var args = Input(c, Math.Min(.5, c.duration * .1));
+                var args = Input(c, time.HasValue ? Math.Max(0, time.Value - .0001) : Math.Min(.5, c.duration * .1));
+                var size = LimitSize(c, edge);
+                string scale = time.HasValue ? Scale(c, size[0], size[1]) :
+                    "scale=248:140:force_original_aspect_ratio=decrease,pad=248:140:(ow-iw)/2:(oh-ih)/2,setsar=1";
                 args.AddRange(new[] {
-                    "-an", "-vf",
-                    "scale=248:140:force_original_aspect_ratio=decrease,pad=248:140:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                    "-an", "-map_metadata", "-1", "-vf", scale,
                     "-frames:v", "1", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"
                 });
                 using (var pr = new Proc("ffmpeg", args, ct)) using (var ms = new MemoryStream())

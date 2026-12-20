@@ -72,11 +72,11 @@ function segment(part, i, audio = false) {
         m - 1,
         Math.floor(((cfg.start + ((j + 0.5) / tiles) * (cfg.end - cfg.start)) / source.meta.duration) * m)
       )
-      spans += `<span style="width:${100 / tiles}%;background-position:${(100 * frame) / (m - 1)}% 50%"></span>`
+      spans += `<span style="width:${100 / tiles}%;background-position:${(100 * frame) / Math.max(1, m - 1)}% 50%"></span>`
     }
     film = `<div class="film" data-src="${i}">${spans}</div>`
   }
-  const name = part.sourceName || source.meta.name
+  const name = (part.lockGrade || part.lockEdit ? '● ' : '') + (part.sourceName || source.meta.name)
   return `<div class="seg ${audio ? 'sound' : 'picture'} ${active ? 'active' : ''} ${silent ? 'silent' : ''} ${pixels < 40 ? 'narrow' : ''}" data-i="${i}" style="left:${x}%;width:calc(${w}% - ${w < 2 ? 0 : 1}px)" title="${esc(name)}  ${tc(length)}&#10;${audio ? '拖动改变起始位置，拖两端裁切' : '拖动调整顺序，拖两端裁切'}">
  ${film}${audio || (source.meta.audio && part.linked) ? '<canvas class="audioWave"></canvas>' : ''}
  <div class="cap">${silent ? icon('volume-off') : ''}<span>${esc(name)}</span>${cfg.speed !== 1 ? `<b>${num(cfg.speed, 2)}×</b>` : ''}</div>
@@ -91,6 +91,10 @@ function markerTime(m) {
 }
 function paintTracks() {
   if (!P) return
+  if (timelineDragging) return dragTrackLayout()
+  const key = tracksKey()
+  if (tracksSignature === key && el('lanes').childElementCount) return syncTrackSelection()
+  tracksSignature = key
   const inner = el('trackInner')
   inner.style.width = `calc(${100 * zoom}% - ${27 * zoom}px)`
   drawRuler()
@@ -124,8 +128,9 @@ function paintTracks() {
   el('lanes').innerHTML = content
   $$('.film').forEach((film) => {
     const src = asset(P.clips[+film.dataset.src].source)
-    const bg = `url("data:image/jpeg;base64,${src.timeline.strip}")`
+    const bg = `url("${posterURL(src)}")`
     film.style.setProperty('--strip', bg)
+    film.style.setProperty('--stripWidth', Math.max(1, src.timeline.count || 1) * 100 + '%')
   })
   $$('.seg').forEach((seg) => {
     let aud = seg.classList.contains('sound'),
@@ -280,6 +285,7 @@ el('lanes').oncontextmenu = (e) => {
   if (a) chooseSound(i, posTime(e))
   else choosePart(i, posTime(e))
   menu({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [
+    { text: '保护手调与锁定', icon: 'adjustments-horizontal', fn: protectionDialog },
     { text: '从此处分割', icon: 'scissors', hot: 'S', fn: splitClip },
     { text: '复制一段', icon: 'copy', fn: duplicate },
     a

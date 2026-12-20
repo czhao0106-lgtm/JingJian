@@ -1,8 +1,8 @@
 ﻿[CmdletBinding()]
-param()
+param([string]$CliPath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$cli = Join-Path $root 'build\engine\jingjian-cli.exe'
+$cli = if ($CliPath) { (Resolve-Path -LiteralPath $CliPath).Path } else { Join-Path $root 'build\engine\jingjian-cli.exe' }
 if (-not (Test-Path -LiteralPath $cli)) { throw '请先运行 build.ps1。' }
 $test = Join-Path $root ('build\media-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $test | Out-Null
@@ -10,7 +10,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 Push-Location -LiteralPath $test
 try {
     # Synthetic fixtures are generated locally, never shipped in a repository.
-    & ffmpeg.exe -v error -nostdin -f lavfi -i 'color=c=0x888888:s=640x360:r=30:d=4' -f lavfi -i 'sine=frequency=440:duration=4:sample_rate=48000' -c:v libx264 -pix_fmt yuv420p -colorspace bt709 -c:a aac -n 'source.mp4'
+    & ffmpeg -v error -nostdin -f lavfi -i 'color=c=0x888888:s=640x360:r=30:d=4' -f lavfi -i 'sine=frequency=440:duration=4:sample_rate=48000' -c:v libx264 -threads 2 -pix_fmt yuv420p -colorspace bt709 -c:a aac -n 'source.mp4'
     if ($LASTEXITCODE -ne 0) { throw 'FFmpeg 测试片生成失败。' }
     $before = (Get-FileHash -LiteralPath 'source.mp4').Hash
     $left = @(@(0.07,0.28),@(0.31,0.28),@(0.31,0.72),@(0.07,0.72))
@@ -31,13 +31,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '不能新建测试工程。' }
     & $cli render test.jjp result.mp4 --fps 30
     if ($LASTEXITCODE -ne 0) { throw '渲染失败。' }
-    $info = & ffprobe.exe -v error -show_streams -of json result.mp4 | ConvertFrom-Json
+    $info = & ffprobe -v error -show_streams -of json result.mp4 | ConvertFrom-Json
     $v = $info.streams | Where-Object codec_type -eq 'video'
     $a = $info.streams | Where-Object codec_type -eq 'audio'
     if ($v.codec_name -ne 'h264' -or $v.width -ne 640 -or $v.height -ne 360 -or $v.nb_frames -ne 90 -or
         $a.codec_name -ne 'aac' -or [math]::Abs([double]$a.duration - 3) -gt 0.03) { throw '编码、尺寸、帧数或声音时长错误。' }
     # Measure exported pixels at the start, halfway, end and after the last key.
-    & ffmpeg.exe -v error -nostdin -i result.mp4 -an -pix_fmt gray -f rawvideo -n frames.gray
+    & ffmpeg -v error -nostdin -i result.mp4 -an -threads 1 -pix_fmt gray -f rawvideo -n frames.gray
     if ($LASTEXITCODE -ne 0) { throw '渲染结果解码失败。' }
     $raw = [IO.File]::ReadAllBytes((Join-Path $test 'frames.gray'))
     if ($raw.Length -ne 90*640*360) { throw '解码帧数异常。' }

@@ -12,6 +12,13 @@ namespace JingJian
     public static class Cli
     {
         const string Help = @"镜笺 · 本地工程与渲染工具
+  jingjian-cli doctor | guide | schema
+  jingjian-cli init    新.jjp [原片1 原片2 ...] [--keep 8]
+  jingjian-cli brief   工程.jjp [--script 脚本.txt] [--assets ID,ID] [--local]
+  jingjian-cli pack    工程.jjp 交接.zip [--proxies] [--script 脚本.txt] [--assets ID,ID]
+  jingjian-cli check   工程.jjp --plan 方案.json [--only all|color|edit]
+  jingjian-cli apply   工程.jjp 新.jjp --plan 方案.json [--only all|color|edit]
+  jingjian-cli stage   工程.jjp --plan 方案.json
   jingjian-cli probe   原片
   jingjian-cli analyze 原片或工程
   jingjian-cli new     原片 新.jjp [--auto] [--patch 参数.json] [--lut 文件.cube]
@@ -27,7 +34,7 @@ namespace JingJian
         {
             foreach (var kv in patch)
             {
-                if (!dst.ContainsKey(kv.Key) || kv.Key == "Length")
+                if (!dst.ContainsKey(kv.Key) || kv.Key == "Length" || kv.Value == null)
                     throw new Exception("未知参数 " + kv.Key);
                 if (kv.Value is Dict sub && dst[kv.Key] is Dict obj)
                     Merge(obj, sub);
@@ -35,12 +42,13 @@ namespace JingJian
                     dst[kv.Key] = kv.Value;
             }
         }
-        static void Apply(Project p, Dict patch, Clip c, string fallback)
+        static void Apply(Project p, Dict patch, Clip c, string fallback, List<string> log, Func<string, Clip> probe)
         {
             if (patch.Get("append") != null)
                 foreach (var add in J.As<List<Dict>>(patch.Get("append")))
                 {
-                    var media = Media.Probe(add.Str("source"));
+                    if (p.clips.Count >= 200) throw new Exception("最多添加 200 个视频片段。");
+                    var media = probe(add.Str("source"));
                     var ins = Part.From(media);
                     if (add.Get("state") != null)
                         ins.state = J.As<State>(add.Get("state"));
@@ -54,14 +62,24 @@ namespace JingJian
                 p.time = p.state.edit.start;
             }
             if (!J.Same(c.path, p.source))
-                c = Media.Probe(p.source);
+                c = probe(p.source);
+            var part = p.clips[p.active];
+            var statePatch = patch.Get("state") as Dict;
+            bool color = patch.ContainsKey("grade") || patch.ContainsKey("regions") ||
+                         (statePatch?.ContainsKey("grade") ?? false) || (statePatch?.ContainsKey("regions") ?? false);
+            bool edit = patch.ContainsKey("edit") || patch.ContainsKey("linked") || (statePatch?.ContainsKey("edit") ?? false);
+            if ((part.lockGrade && color) || (part.lockEdit && edit) ||
+                (color || edit) && part.manual?.Count > 0 && Protected(patch, statePatch, part.manual))
+                throw new Exception("旧补丁会覆盖已锁定或手调字段，请使用带编号的助手方案。");
+            if (patch.ContainsKey("sounds") && p.sounds.Any(s => s.lockEdit || s.manual?.Count > 0))
+                throw new Exception("声音中有锁定或手调内容，不可整组覆盖。");
             if (patch.ContainsKey("linked"))
                 p.clips[p.active].linked = J.As<bool>(patch["linked"]);
             if (patch.Get("sounds") != null)
             {
                 p.sounds = J.As<List<Sound>>(patch["sounds"]);
                 foreach (var au in p.sounds)
-                    au.Bind(Media.Probe(au.source));
+                    au.Bind(probe(au.source));
             }
             var v = J.Read<Dict>(J.Json(p.state));
             foreach (string key in patch.Keys)
@@ -85,9 +103,32 @@ namespace JingJian
             if (patch.Get("markers") != null)
                 p.markers = J.As<List<Marker>>(patch.Get("markers"));
             p.Fix(c);
-            if (p.history.Count >= 200)
-                p.history.RemoveAt(0);
-            p.history.Add(p.Snapshot(patch.Str("name", fallback)));
+            var fields = new List<string>();
+            foreach (var data in new[] { patch, statePatch })
+                if (data != null)
+                    foreach (var k in data.Keys)
+                        if (data[k] is Dict group && (k == "edit" || k == "grade"))
+                            fields.AddRange(group.Select(kv => k + "." + kv.Key + "=" + J.Limit(J.Json(kv.Value), 48)));
+                        else if (k == "regions" || k == "sounds" || k == "append" || k == "linked")
+                            fields.Add(k);
+            log.Add("镜头 " + (p.active + 1) + " · " + J.Limit(patch.Str("name", fallback), 80) +
+                    "  " + String.Join(", ", fields));
+        }
+        static bool Protected(Dict patch, Dict state, List<string> manual)
+        {
+            foreach (var path in manual)
+                foreach (var obj in new[] { patch, state })
+                {
+                    if (obj == null) continue;
+                    object value = obj;
+                    foreach (var key in path.Split('.'))
+                    {
+                        if (!(value is Dict dict) || !dict.ContainsKey(key)) { value = null; break; }
+                        value = dict[key];
+                    }
+                    if (value != null) return true;
+                }
+            return false;
         }
         public static int Main(string[] args)
         {
@@ -102,12 +143,25 @@ namespace JingJian
             var ct = cancel.Token;
             try
             {
+                if (args.Length == 1 && (args[0] == "schema" || args[0] == "guide"))
+                {
+                    Console.WriteLine(args[0] == "schema" ? Brief.Schema() : Brief.Guide);
+                    return 0;
+                }
+                if (args.Length == 1 && args[0] == "doctor")
+                    return AssistantCli.Doctor();
+                if (args.Length == 1 && args[0] == "--version")
+                {
+                    Console.WriteLine(AssistantCli.Version);
+                    return 0;
+                }
                 if (args.Length < 2)
                 {
                     Console.WriteLine(Help);
                     return args.Length < 1 || args[0] == "--help" ? 0 : 1;
                 }
                 string verb = args[0].ToLowerInvariant(), input = J.LocalPath(args[1]);
+                if (verb == "init") return AssistantCli.Init(args, ct);
                 var opts = new Dict();
                 string output = null;
                 for (int i = 2; i < args.Length; i++)
@@ -115,10 +169,10 @@ namespace JingJian
                     if (args[i].StartsWith("--"))
                     {
                         var key = args[i].Substring(2);
-                        if (new[] { "force", "auto", "original", "detail" }.Contains(key))
+                        if (new[] { "force", "auto", "original", "detail", "proxies", "local" }.Contains(key))
                             opts[key] = true;
                         else if (!new[] { "note", "version", "title", "time", "step", "lut", "patch", "edge", "codec",
-                                          "fps", "source" }
+                                          "fps", "source", "script", "assets", "plan", "only" }
                                       .Contains(key) ||
                                  i + 1 >= args.Length)
                             throw new Exception("参数不完整或无法识别 " + args[i]);
@@ -135,6 +189,10 @@ namespace JingJian
                 if (input.EndsWith(".jjp", StringComparison.OrdinalIgnoreCase) ||
                     input.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                     p = Project.Load(input);
+                if (AssistantCli.Handles(verb))
+                    return AssistantCli.Run(verb, input, p, output, opts, bank, ct);
+                if (opts.Keys.Any(k => new[] { "plan", "only", "script", "assets", "proxies", "local" }.Contains(k)))
+                    throw new Exception("请用 brief、pack、check、apply 或 stage 操作助手方案。");
                 if (p != null && p.IsBlank())
                     throw new Exception("工程的时间线上还没有镜头，请先将视频从素材箱加入时间线。");
                 if ((p != null && verb == "new") || (p == null && verb == "revise"))
@@ -147,13 +205,23 @@ namespace JingJian
                 }
                 if (c.audioOnly)
                     throw new Exception("请先指定包含画面的素材。");
+                var table = new Dictionary<string, Clip>(StringComparer.OrdinalIgnoreCase) { [c.path] = c };
+                var log = new List<string>();
+                Clip Cached(string path)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    path = J.LocalPath(path);
+                    if (!table.TryGetValue(path, out var value))
+                        table[path] = value = Media.Probe(path, ct);
+                    return value;
+                }
                 if (p == null)
                     p = Project.New(c);
                 else
                 {
                     p.Fix(c);
                     bank.Load(p);
-                    p.ReadClips(ct);
+                    table = p.ReadClips(ct);
                 }
                 if (verb == "analyze")
                 {
@@ -168,22 +236,18 @@ namespace JingJian
                 if (File.Exists(output) && !opts.ContainsKey("force"))
                     throw new Exception("输出已存在，请改名或明确使用 --force。");
                 string ext = Path.GetExtension(output).ToLowerInvariant();
-                if (verb == "revise")
-                {
-                    if (p.versions.Count >= 110)
-                        throw new Exception("请整理工程版本后再新增。");
-                    p.versions.Add(p.Snapshot(p.version));
-                    p.version = "V" + (p.versions.Count + 1).ToString("00");
-                }
+                if (verb == "revise" || (verb == "new" &&
+                    (opts.ContainsKey("auto") || opts.ContainsKey("lut") || opts.ContainsKey("patch"))))
+                    p.Archive(p.Snapshot(p.version));
                 if (opts.ContainsKey("auto"))
                 {
                     var init = J.Read<Dict>(J.Json(Media.Analyze(c, p.state.edit.start, p.state.edit.end, ct)));
-                    Apply(p, new Dict { { "grade", init["grade"] } }, c, "根据镜头起调");
+                    Apply(p, new Dict { { "grade", init["grade"] } }, c, "根据镜头起调", log, Cached);
                 }
                 if (opts.ContainsKey("lut"))
                 {
                     var id = bank.Add(J.LocalPath(opts.Str("lut")));
-                    Apply(p, new Dict { { "grade", new Dict { { "lut", id }, { "lutMix", 100 } } } }, c, "导入 LUT");
+                    Apply(p, new Dict { { "grade", new Dict { { "lut", id }, { "lutMix", 100 } } } }, c, "导入 LUT", log, Cached);
                 }
                 if (opts.ContainsKey("patch"))
                 {
@@ -195,13 +259,13 @@ namespace JingJian
                         if (steps.Count > 200)
                             throw new Exception("单次最多 200 步。");
                         foreach (var step in steps)
-                            Apply(p, step, c, opts.Str("step", "镜头调整"));
+                            Apply(p, step, c, opts.Str("step", "镜头调整"), log, Cached);
                     }
                     if (patch.Count > 0)
-                        Apply(p, patch, c, opts.Str("step", "镜头调整"));
+                        Apply(p, patch, c, opts.Str("step", "镜头调整"), log, Cached);
                 }
                 if (!J.Same(c.path, p.source))
-                    c = Media.Probe(p.source, ct);
+                    c = Cached(p.source);
                 if (p.Paths(true).Any(z => J.Same(z, output)))
                     throw new Exception("不可覆盖工程引用的素材。");
                 p.title = opts.Str("title", p.title);
@@ -209,6 +273,9 @@ namespace JingJian
                 p.version = opts.Str("version", p.version);
                 p.time = opts.Num("time", p.time);
                 p.Fix(c);
+                if (log.Count > 0 && (verb == "new" || verb == "revise"))
+                    p.RecordBatch(opts.Str("step", log.Count > 1 ? "批量调整 " + log.Count + " 步" :
+                        J.Limit(log[0], 72)), log);
                 int edge = (int)J.Clamp(opts.Num("edge", 0), 0, 8192);
                 var options =
                     new RenderSettings { codec = opts.Str("codec", ext == ".mov" ? "prores" : "h264"), edge = edge,
@@ -223,7 +290,7 @@ namespace JingJian
                 {
                     if (p.state.regions.Count > 0)
                         Console.Error.WriteLine("LUT 仅包含所选镜头的全局调色，不包含空间选区。");
-                    new ColorPipe(p.state.grade, bank).SaveCube(output);
+                    new ColorPipe(p.state.grade, bank).SaveCube(output, 65, p.CurrentLook() == null ? null : new ColorPipe(p.CurrentLook(), bank));
                 }
                 else if (verb == "audio")
                     Render.Audio(p, output, (x, t) => Console.Error.WriteLine(Math.Round(x * 100) + "%  " + t), ct);

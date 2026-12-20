@@ -33,6 +33,7 @@ function libraryAdd(assets, select = true) {
     let a = byPath.get(m.path.toLowerCase())
     if (!a) {
       a = {
+        id: iid(),
         source: m.path,
         sourceName: m.name,
         sourceBytes: m.bytes,
@@ -73,6 +74,7 @@ function visibleMedia() {
   })
 }
 function paintLibrary() {
+  visibleMediaState = usageState()
   const grid = el('binGrid'),
     all = library(),
     vis = visibleMedia()
@@ -95,7 +97,7 @@ function paintLibrary() {
             : '文件离线'
           const span = tc(Math.max(0, a.end - a.start))
           const cover = t?.strip
-            ? `<i class="poster" style="background-image:url('data:image/jpeg;base64,${t.strip}');background-size:${100 * (t.count || 1)}% 100%;background-position:${t.count > 1 ? '19.05' : '0'}% center"></i>`
+            ? `<i class="poster" style="background-image:url('${posterURL(entry)}');background-size:${100 * (t.count || 1)}% 100%;background-position:${t.count > 1 ? '19.05' : '0'}% center"></i>`
             : icon(m?.audioOnly ? 'music' : 'movie')
           return `<div class="binCard${m ? '' : ' offline'}" draggable="${!!m}" role="option" tabindex="-1" data-binx="${i}" title="${esc(a.source)}&#10;${m ? tc(a.start) + ' → ' + tc(a.end) + '   双击预览，右键查看更多' : '原文件不可用'}">
     <div class="thumb">${cover}<span class="binDuration ${cut ? 'cut' : ''}">${span.slice(0, span.length - 4)}</span>${a.favorite ? '<b>★</b>' : ''}${mediaInUse(a.source) ? '<em></em>' : ''}</div>
@@ -154,6 +156,9 @@ function removeBinItems() {
 async function ensureMonitors(entries) {
   const paths = [...new Set(entries.map((a) => a.source))].filter((path) => !asset(path)?.url)
   if (!paths.length) return true
+  const queued = paths.map((path) => pendingMonitors.get(path)).filter(Boolean)
+  if (queued.length) await Promise.all(queued)
+  if (paths.every((path) => asset(path)?.url)) return true
   const data = await busy('准备所选素材的预览', () => rpc('previewItems', { paths }))
   if (!data) return false
   for (const a of data) media.set(a.meta.path, a)
@@ -171,7 +176,6 @@ async function placeMedia(entries = binSelection(), index = null, soundAt = null
     return toast('时间线最多可有 200 个视频片段和 200 段独立声音')
   pause()
   el('srcVideo').pause()
-  if (!(await ensureMonitors(entries))) return
   closeSource()
   const first = !P,
     doc = currentDoc(),
@@ -287,15 +291,16 @@ function libraryCommand(k) {
   const step = m.audioOnly ? 0.01 : 1 / m.fps
   if (k === 'srcPlay') {
     if (!v.paused) return v.pause()
-    if (v.currentTime < a.start - 0.001 || v.currentTime >= a.end - 0.005) v.currentTime = a.start
+    if (v.currentTime < a.start - 0.001 || v.currentTime >= a.end - 0.005)
+      v.currentTime = monitorTime(a.start, m)
     return v.play()
   }
   if (k === 'srcAdd') return placeMedia([a])
   v.pause()
   if (k === 'srcLeft' || k === 'srcRight')
-    v.currentTime = clamp(v.currentTime + (k === 'srcRight' ? step : -step), 0, m.duration)
-  else if (k === 'srcHome') v.currentTime = a.start
-  else if (k === 'srcEnd') v.currentTime = Math.max(a.start, a.end - step)
+    v.currentTime = monitorTime(clamp(v.currentTime + (k === 'srcRight' ? step : -step), 0, m.duration), m)
+  else if (k === 'srcHome') v.currentTime = monitorTime(a.start, m)
+  else if (k === 'srcEnd') v.currentTime = monitorTime(Math.max(a.start, a.end - step), m)
   else if (k === 'srcReset') {
     a.start = 0
     a.end = m.duration
@@ -325,7 +330,7 @@ async function previewSource(a = binSelection()[0]) {
   v.volume = monitorMuted ? 0 : clamp(mix ? mix.volume / 100 : 1)
   v.onloadedmetadata = () => {
     if (token === srcRef) {
-      v.currentTime = a.start
+      v.currentTime = monitorTime(a.start, c)
       paintSourceTime()
     }
   }
@@ -419,7 +424,7 @@ el('sourceStrip').onpointerdown = (e) => {
       setSourceCut(id === 'dragIn', t)
       t = id === 'dragIn' ? a.start : a.end
     }
-    v.currentTime = t
+    v.currentTime = monitorTime(t, m)
     paintSourceTime()
   }
   move(e)

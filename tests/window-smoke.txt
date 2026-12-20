@@ -5,6 +5,9 @@ js (el('createName').value='FIXTURE',el('createSize').value='custom:1080:1920',e
 until !!blankDoc
 drop FIXTURE.mp4|FIXTURE.wav
 until library().length===2&&!P&&dirty
+js (el('assistantBtn').click(),true)
+until el('modal').open&&!!el('aiScript')&&versionLimit()===8
+js (dismiss(),true)
 js (saveProject(),true)
 until !busyCount&&!dirty
 js (toStartPage(),true)
@@ -31,6 +34,10 @@ js (toStartPage(),true)
 until !currentDoc()
 js (el('recentList').querySelector('button').click(),true)
 until P&&P.sounds.length===1&&video&&video.readyState>=2&&!updateQueue
+until P.versions[0]?.original&&P.versions[0].empty&&P.versions[0].originalBin.length===2&&P.versionLimit===8
+js (switchTab('color'),toggleLook(),true)
+until editingLook()&&!dirty
+js (toggleLook(),true)
 js (switchTab('area'),go(1),true)
 wait 300
 js Math.abs(maskAt(region()).opacity-75)<.01&&P.clips.length===1&&P.bin.length===2&&P.fps==='25'&&outputSize().join('x')==='1080x1920'&&gl.getError()===0&&errs.length===0?'PASS-WINDOW':'FAIL'

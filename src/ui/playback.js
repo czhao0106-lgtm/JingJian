@@ -50,7 +50,7 @@ function clearPlayers() {
 }
 function player(source) {
   const data = asset(source)
-  if (!data) return null
+  if (!data?.url) return null
   if (vids.has(data.url)) return vids.get(data.url)
   const v = document.createElement('video')
   v.crossOrigin = 'anonymous'
@@ -125,7 +125,10 @@ function syncVoices(force = false) {
     live.add(s.id)
     let n = voices.get(s.id),
       url = asset(s.source)?.url
-    if (!url) continue
+    if (!url) {
+      monitorFor(s.source)
+      continue
+    }
     if (!n || n.getAttribute('src') !== url) {
       if (n) releaseNode(n)
       n = document.createElement('audio')
@@ -161,7 +164,23 @@ function syncMedia(force = false) {
   if (!P || !clip()) return
   let e = edit(),
     v = player(item().source)
-  if (!v) return
+  if (!v) {
+    if (video) video.pause()
+    for (const n of voices.values()) n.pause()
+    video = null
+    if (monitorFailed.has(item().source)) {
+      pause()
+      el('monitorWait').hidden = true
+      toast('监看文件不可用', '重试', () => {
+        monitorFailed.delete(item().source)
+        syncMedia(true)
+      })
+      return
+    }
+    monitorFor(item().source, true)
+    return
+  }
+  el('monitorWait').hidden = true
   const switched = v !== video
   if (switched) {
     if (video) video.pause()
@@ -170,7 +189,7 @@ function syncMedia(force = false) {
   }
   if (v.playbackRate !== e.speed) v.playbackRate = e.speed
   setGain(v, item().linked ? e.volume / 100 : 0)
-  let target = clamp(sourceTime(), 0, Math.max(0, clip().duration - 0.5 / clip().fps))
+  const target = monitorTime(clamp(sourceTime(), 0, Math.max(0, clip().duration - 0.5 / clip().fps)), clip())
   if (force || switched || !playing) {
     if (Math.abs(v.currentTime - target) > 0.0007)
       try {
@@ -181,6 +200,7 @@ function syncMedia(force = false) {
   if (playing && v.paused) playNode(v)
   if (!playing && !v.paused) v.pause()
   syncVoices(force || switched)
+  if (playing || switched) warmNext()
   requestDraw()
 }
 let reviewClip = null
@@ -260,7 +280,11 @@ function advance() {
   }
 }
 function tick() {
-  if (!P || !playing || !video) return
+  if (!P || !playing) return
+  if (!video) {
+    tickHandle = requestAnimationFrame(tick)
+    return
+  }
   if (video.readyState >= 2 && !video.seeking) {
     if (video.ended || video.currentTime >= edit().end - 0.001) advance()
     else {
@@ -275,7 +299,7 @@ function tick() {
       if (el('regionTime')) el('regionTime').textContent = tc(sourceTime())
       if (el('posSource')) el('posSource').textContent = tc(sourceTime())
       if (P.active < P.clips.length - 1 && offset(P.active + 1) - current < 0.5)
-        player(P.clips[P.active + 1].source)
+        player(P.clips[P.active + 1].source) || warmNext()
     }
   }
   if (playing) tickHandle = requestAnimationFrame(tick)
