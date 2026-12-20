@@ -3,7 +3,7 @@
 param(
     [switch]$SourceOnly,
     [switch]$SkipBuild,
-    [string]$Version='2.1.0-preview.2'
+    [string]$Version='2.1.0-preview.3'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot

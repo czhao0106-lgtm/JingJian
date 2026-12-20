@@ -549,7 +549,6 @@ const english = Object.freeze({
   已裁去: 'Trimmed out',
   '只预览，不修改工程': 'Preview only. Your project stays unchanged.',
   '{4}恢复': '{4}Restore',
-  '{6}  ·  片段 {7}  ·  {8}  ·  {9}': '{6}  ·  Clip {7}  ·  {8}  ·  {9}',
   '原版 ·': 'Original ·',
   空时间线: 'Empty timeline',
   删除版本: 'Delete version',

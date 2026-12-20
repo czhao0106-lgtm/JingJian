@@ -173,6 +173,15 @@ function audioList() {
   })
 }
 
+function stepSubtitle(a) {
+  const parts = [a.version]
+  // An empty version has no active clip. Only quote a bin size when it was archived.
+  if (!a.empty) parts.push(tx('片段') + ' ' + (1 + (a.active || 0)), tc(a.time))
+  else if (a.originalBin) parts.push(tx`素材箱共 ${a.originalBin.length} 项`)
+  parts.push((a.at || '').slice(-8))
+  return esc(parts.filter(Boolean).join('  ·  '))
+}
+
 function logPanel() {
   let list = logSub === 'history' ? P.history : logSub === 'marks' ? P.markers : P.versions
   let html = `<div class="targetLine"><b>${icon('versions')}${esc(P.version || tx('当前版本'))}</b>${button('rename', tx('编辑信息'), 'pencil', 'flat')}</div>`
@@ -206,7 +215,7 @@ function logPanel() {
         let t = markerTime(a)
         html += tx`<div class="entry ${a.done ? 'complete' : ''}"><div class="rowItem"><input type="checkbox" data-done="${i}" ${a.done ? 'checked' : ''} title="已处理"><button class="flat jump numeric" data-jump="${i}" ${t < 0 ? 'disabled' : ''}>${t >= 0 ? tc(t) : tx('已裁去')}</button><button class="flat action" data-reviewclip="${i}" ${t < 0 ? 'disabled' : ''} title="回看这个镜头，结束后停回意见时间">${icon('player-play')}回看</button><div class="tools"><button class="flat ib" data-markedit="${i}" title="编辑">${icon('pencil')}</button><button class="flat ib" data-markdel="${i}" title="删除意见">${icon('x')}</button></div></div><p>${esc(a.text)}</p></div>`
       } else
-        html += tx`<div class="entry"><div class="rowItem"><b>${esc((a.original ? tx('原版 · ') : '') + (a.empty ? tx('空时间线') : a.name || a.version || tx('记录')))}</b><button data-inspect="${i}" class="flat ib" title="只预览，不修改工程">${icon('eye')}</button><button data-restore="${i}" class="flat action">${icon('arrow-back-up')}恢复</button>${logSub === 'versions' && !a.original && i > 0 ? tx`<button class="flat ib" data-versiondel="${i}" title="删除版本">${icon('x')}</button>` : ''}</div><div class="entrySub">${esc(a.version || '')}  ·  片段 ${1 + (a.active || 0)}  ·  ${tc(a.time)}  ·  ${esc((a.at || '').slice(-8))}</div>${a.note && (logSub === 'versions' || !i || a.note !== list[i - 1]?.note) ? `<p>${esc(a.note)}</p>` : ''}</div>`
+        html += tx`<div class="entry"><div class="rowItem"><b>${esc((a.original ? tx('原版 · ') : '') + (a.empty ? tx('空时间线') : a.name || a.version || tx('记录')))}</b><button data-inspect="${i}" class="flat ib" title="只预览，不修改工程">${icon('eye')}</button><button data-restore="${i}" class="flat action">${icon('arrow-back-up')}恢复</button>${logSub === 'versions' && !a.original && i > 0 ? tx`<button class="flat ib" data-versiondel="${i}" title="删除版本">${icon('x')}</button>` : ''}</div><div class="entrySub">${stepSubtitle(a)}</div>${a.note && (logSub === 'versions' || !i || a.note !== list[i - 1]?.note) ? `<p>${esc(a.note)}</p>` : ''}</div>`
     }
     html += '</div>'
   }
