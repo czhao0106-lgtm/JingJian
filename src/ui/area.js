@@ -41,13 +41,13 @@ function paintOverlay() {
   overlay.innerHTML = html
   let hint =
     tool === 'polygon'
-      ? '逐点点击，双击或按 Enter 闭合，Esc 取消'
+      ? tx('逐点点击，双击或按 Enter 闭合，Esc 取消')
       : tool === 'free'
-        ? '按住鼠标自由圈选，松开闭合'
+        ? tx('按住鼠标自由圈选，松开闭合')
         : tool === 'wb'
-          ? '点选原片中应呈中性的白色或灰色'
+          ? tx('点选原片中应呈中性的白色或灰色')
           : tool
-            ? '在画面上拖出选区，Esc 取消'
+            ? tx('在画面上拖出选区，Esc 取消')
             : ''
   el('drawHint').hidden = !hint
   el('drawHint').textContent = hint
@@ -94,7 +94,7 @@ function simplifyPath(points, tol) {
 }
 function startShape(kind) {
   if (!P) return
-  if (state().regions.length >= 6 && kind !== 'wb') return toast('每段画面最多可以叠加 6 个选区')
+  if (state().regions.length >= 6 && kind !== 'wb') return toast(tx('每段画面最多可以叠加 6 个选区'))
   pause()
   drawing = null
   tool = tool === kind ? '' : kind
@@ -121,15 +121,15 @@ function endShape() {
   if (points.length < 3 || r - x < 0.003 || b - y < 0.003) {
     paintOverlay()
     paintPanel()
-    toast('请圈出一个有面积的区域')
+    toast(tx('请圈出一个有面积的区域'))
     return
   }
   if (points.length > 256) points = points.filter((p, i) => !(i % Math.ceil(points.length / 256)))
   let name =
-    { rect: '矩形', ellipse: '椭圆', free: '自由选区', polygon: '多边形' }[type] +
+    { rect: tx('矩形'), ellipse: tx('椭圆'), free: tx('自由选区'), polygon: tx('多边形') }[type] +
     ' ' +
     (state().regions.length + 1)
-  change('新建选区 · ' + name, () => {
+  change(tx('新建选区 · ') + name, () => {
     activeRegion = state().regions.length
     state().regions.push({
       name,
@@ -145,7 +145,7 @@ function endShape() {
     })
     regionView = 'tint'
   })
-  toast('已显示选区覆盖范围，可点「调色」单独调整这里')
+  toast(tx('已显示选区覆盖范围，可点「调色」单独调整这里'))
 }
 function shiftRegion(ev) {
   let r = region()
@@ -202,7 +202,7 @@ function shiftRegion(ev) {
     () => {
       if (!moving) return
       pose.points = pose.points.map((p) => p.map((x) => rnd(clamp(x, -2, 3), 6)))
-      commit(index < 0 ? '平移选区 · ' + r.name : '修改轮廓 · ' + r.name)
+      commit(index < 0 ? tx('平移选区 · ') + r.name : tx('修改轮廓 · ') + r.name)
       paintPanel()
       updateLook()
     }
@@ -227,14 +227,15 @@ function whitePoint(ev) {
     g += pixels[i + 1]
     b += pixels[i + 2]
   }
-  if (Math.min(r, g, b) < 900 || Math.max(r, g, b) > 20500) return toast('采样点过暗或过亮，请选择中性灰色')
+  if (Math.min(r, g, b) < 900 || Math.max(r, g, b) > 20500)
+    return toast(tx('采样点过暗或过亮，请选择中性灰色'))
   let tmp = clamp(Math.round(Math.log2(b / r) / 0.008), -100, 100)
   let tint = clamp(Math.round(Math.log2(g / Math.sqrt(b * r)) / 0.00425), -100, 100)
-  change('吸取白平衡', () => {
+  change(tx('吸取白平衡'), () => {
     grade().temperature = tmp
     grade().tint = tint
   })
-  toast('已按取样区域调整色温和色调')
+  toast(tx('已按取样区域调整色温和色调'))
 }
 surface.addEventListener('pointerdown', (ev) => {
   if (!P || ev.target.closest('#wipe') || ev.button !== 0) return
@@ -243,7 +244,7 @@ surface.addEventListener('pointerdown', (ev) => {
   if (tool === 'crop') return beginCrop(ev)
   if (tool) {
     let p = localCoords(ev)
-    if (p.some((v) => v < 0 || v > 1)) return toast('请从原片画面内开始圈选')
+    if (p.some((v) => v < 0 || v > 1)) return toast(tx('请从原片画面内开始圈选'))
     if (tool === 'polygon') {
       if (!drawing) drawing = { points: [] }
       let prev = drawing.points.at(-1)
@@ -295,7 +296,7 @@ surface.addEventListener('pointerdown', (ev) => {
         requestDraw()
       },
       () => {
-        if (moving) commit('移动画面')
+        if (moving) commit(tx('移动画面'))
       }
     )
   }
@@ -318,7 +319,7 @@ surface.addEventListener(
     pose().zoom = clamp(Math.round(pose().zoom + (e.deltaY < 0 ? 3 : -3)), 10, 500)
     syncSliders()
     draw()
-    commit('缩放画面')
+    commit(tx('缩放画面'))
   },
   { passive: false }
 )
@@ -328,7 +329,7 @@ function paintCrop() {
     w = surface.clientWidth,
     h = surface.clientHeight
   el('drawHint').hidden = false
-  el('drawHint').textContent = '拖出要保留的画面范围，Esc 取消'
+  el('drawHint').textContent = tx('拖出要保留的画面范围，Esc 取消')
   surface.classList.add('draw')
   if (!d) {
     overlay.innerHTML = ''
@@ -344,7 +345,7 @@ function paintCrop() {
     ' × ' +
     Math.max(2, Math.round(((t - b) * outputSize()[1]) / 2) * 2)
   overlay.innerHTML = `<path fill="#03060999" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z M${x} ${y}H${c}V${k}H${x}Z"/><rect x="${x}" y="${y}" width="${c - x}" height="${k - y}" fill="none" stroke="#e8fff7" stroke-width="1.8"/>`
-  el('drawHint').textContent = '保留 ' + label + ' 像素，松开鼠标应用裁切'
+  el('drawHint').textContent = tx('保留 ') + label + tx(' 像素，松开鼠标应用裁切')
 }
 function beginCrop(e) {
   const box = surface.getBoundingClientRect()
@@ -375,7 +376,7 @@ async function finishCrop(points) {
   paintPanel()
   const nw = Math.round(((r - a) * w) / 2) * 2,
     nh = Math.round(((t - b) * h) / 2) * 2
-  if (nw < 16 || nh < 16) return toast('请拖出更大的裁切范围')
+  if (nw < 16 || nh < 16) return toast(tx('请拖出更大的裁切范围'))
   const side = e.turn % 2,
     ww = side ? c.height : c.width,
     hh = side ? c.width : c.height
@@ -390,20 +391,20 @@ async function finishCrop(points) {
   const first = transform(e.first),
     last = e.motion ? transform(e.last) : clone(first)
   if ([first, last].some((p) => p.zoom > 500 || p.zoom < 10 || Math.abs(p.x) > 150 || Math.abs(p.y) > 150))
-    return toast('范围过小，超过允许的缩放或位移，请扩大选框')
+    return toast(tx('范围过小，超过允许的缩放或位移，请扩大选框'))
   if (
     P.clips.length > 1 &&
     !(await ask(
-      '裁切整个工程的画幅',
-      `成片尺寸将变为 ${nw} × ${nh}。当前镜头会保留框内画面，其他镜头按各自的构图设置适配新尺寸。`,
-      '裁切'
+      tx('裁切整个工程的画幅'),
+      tx`成片尺寸将变为 ${nw} × ${nh}。当前镜头会保留框内画面，其他镜头按各自的构图设置适配新尺寸。`,
+      tx('裁切')
     ))
   )
     return
-  change('画面裁切 ' + nw + ' × ' + nh, () => {
+  change(tx('画面裁切 ') + nw + ' × ' + nh, () => {
     for (const part of P.clips) part.state.edit.canvas = 'custom:' + nw + ':' + nh
     e.first = first
     e.last = last
   })
-  toast('已按选框裁切，可按 Ctrl+Z 撤销')
+  toast(tx('已按选框裁切，可按 Ctrl+Z 撤销'))
 }

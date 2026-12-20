@@ -11,7 +11,8 @@ namespace JingJian
 {
     public class RenderSettings
     {
-        public string codec = "h264", fps = "source";
+        public string codec = "h264", fps = "source", format = "";
+        public bool mute = false;
         public int edge = 0;
         public bool detail = false;
     }
@@ -109,8 +110,9 @@ namespace JingJian
             float[] a = new float[input.Length / 4], b = new float[a.Length];
             var disk = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(file)));
             if (disk.IsReady && disk.AvailableFreeSpace < limit * 8)
-                throw new IOException("输出磁盘空间不足，仅混音临时文件就需要 " +
-                                      (limit * 8 / 1048576d).ToString("0.0") + " MiB。");
+                throw new IOException(L.T("输出磁盘空间不足，仅混音临时文件就需要 ",
+                                          "Insufficient disk space. Temporary audio mix alone requires ") +
+                                      (limit * 8 / 1048576d).ToString("0.0") + L.T(" MiB。", " MiB."));
             using (var mix = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536))
             {
                 mix.SetLength(limit * 8);
@@ -123,7 +125,7 @@ namespace JingJian
                     if (useFor < .0001)
                         continue;
                     progress?.Invoke(.005 + .09 * (idx + 1) / list.Count,
-                                     "准备声音  " + (idx + 1) + " / " + list.Count);
+                                     L.T("准备声音  ", "Preparing audio  ") + (idx + 1) + " / " + list.Count);
                     var args = new List<string>(Media.Quiet);
                     args.AddRange(new[] { "-protocol_whitelist",
                                           "file,pipe",
@@ -173,7 +175,7 @@ namespace JingJian
                             {
                                 int k = mix.Read(current, got, n - got);
                                 if (k <= 0)
-                                    throw new IOException("声音缓存写入不完整。");
+                                    throw new IOException(L.T("声音缓存写入不完整。", "Incomplete audio cache write."));
                                 got += k;
                             }
                             Buffer.BlockCopy(input, 0, a, 0, n);
@@ -202,28 +204,52 @@ namespace JingJian
         }
         public static void Audio(Project p, string output, Action<double, string> progress, CancellationToken token)
         {
-            if (!output.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("请使用 WAV 输出文件名。");
+            var format = ExportFormat.ForOutput(output, true);
             if (p.Paths(true).Any(path => J.Same(path, output)))
-                throw new Exception("请勿覆盖工程原始声音。");
+                throw new Exception(
+                    L.T("请勿覆盖工程原始声音。", "Choose a different path to preserve the original audio."));
             var table = p.ReadClips(token);
             string tmp = J.TempFor(output), mixFile = tmp + ".pcm";
             try
             {
                 if (!Mix(p, table, mixFile, p.Total, (v, t) => progress?.Invoke(v * 8, t), token))
-                    throw new Exception("时间线上没有可导出的声音。请添加音轨或解除静音。");
-                progress?.Invoke(.82, "写入 48 kHz / 24 位立体声");
+                    throw new Exception(L.T("时间线上没有可导出的声音。请添加音轨或解除静音。",
+                                            "No audio to export. Add a track or unmute one."));
+                progress?.Invoke(.82,
+                                 L.T("写入立体声 ", "Writing stereo ") + format.label + " · 48 kHz · " + format.detail);
                 var args = new List<string>(Media.Quiet);
                 args.AddRange(
                     new[] { "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", mixFile, "-af",
                             "alimiter=limit=0.98:level=false:latency=true,apad,atrim=duration=" + J.F(p.Total), "-c:a",
-                            "pcm_s24le", "-rf64", "auto", tmp });
+                            format.encoder, "-map_metadata", "-1", "-ar", "48000", "-ac", "2", "-vn" });
+                switch (format.id)
+                {
+                case "wav":
+                    args.AddRange(new[] { "-rf64", "auto" });
+                    break;
+                case "m4a":
+                    args.AddRange(new[] { "-movflags", "+faststart", "-b:a", "256k" });
+                    break;
+                case "mp3":
+                    args.AddRange(new[] { "-b:a", "256k" });
+                    break;
+                case "flac":
+                    args.AddRange(new[] { "-sample_fmt", "s32", "-bits_per_raw_sample", "24" });
+                    break;
+                case "opus":
+                    args.AddRange(new[] { "-b:a", "160k" });
+                    break;
+                }
+                args.Add(tmp);
                 Proc.Capture("ffmpeg", args, token);
                 token.ThrowIfCancellationRequested();
-                if (Math.Abs(Media.Probe(tmp, token).duration - p.Total) > .025)
-                    throw new Exception("音轨时长校验失败。");
+                var check = Media.Probe(tmp, token);
+                // MP3 carries codec delay and padding. Keep strict checks for the lossless formats.
+                double tolerance = format.id == "mp3" ? .055 : .025;
+                if (!check.audioOnly || check.codec != format.codec || Math.Abs(check.duration - p.Total) > tolerance)
+                    throw new Exception(L.T("音轨时长校验失败。", "Audio duration check failed."));
                 J.Commit(tmp, output);
-                progress?.Invoke(1, "声音已导出");
+                progress?.Invoke(1, L.T("声音已导出", "Audio exported"));
             }
             finally
             {
@@ -231,8 +257,9 @@ namespace JingJian
                 J.Clean(mixFile);
             }
         }
-        static void EmitPart(Clip c, State state, Grade look, LutBank bank, int[] size, double fps, int count, int prior, int total,
-                             Proc write, Stream writeStream, Action<double, string> progress, CancellationToken token)
+        static void EmitPart(Clip c, State state, Grade look, LutBank bank, int[] size, double fps, int count,
+                             int prior, int total, Proc write, Stream writeStream, Action<double, string> progress,
+                             CancellationToken token)
         {
             var e = state.edit;
             var engine = new PixelEngine(state, c, bank, look);
@@ -270,7 +297,9 @@ namespace JingJian
                                 read.Check();
                                 missed++;
                                 if (i == 0 || missed > Math.Max(8, Math.Ceiling(fps / e.speed * .35)))
-                                    throw new Exception("解码提前结束，请缩短出点或检查原片完整性。");
+                                    throw new Exception(L.T(
+                                        "解码提前结束，请缩短出点或检查原片完整性。",
+                                        "Decoding ended early. Move the Out point earlier or check source integrity."));
                                 raw = other;
                             }
                             else if (i + 1 < count)
@@ -293,7 +322,8 @@ namespace JingJian
                             {
                                 double elapsed = Math.Max(.001, timer.Elapsed.TotalSeconds);
                                 progress?.Invoke(.10 + .86 * (prior + i + 1) / total,
-                                                 "正在导出  " + (prior + i + 1) + " / " + total + " 帧    " +
+                                                 L.T("正在导出  ", "Exporting  ") + (prior + i + 1) + " / " + total +
+                                                     L.T(" 帧    ", " frames    ") +
                                                      ((i + 1) / elapsed).ToString("0.0") + " fps");
                                 sw.Restart();
                             }
@@ -320,12 +350,11 @@ namespace JingJian
             var table = p.ReadClips(token);
             var c = table[p.clips[0].source];
             if (p.Paths(true).Any(path => J.Same(path, output)))
-                throw new Exception("请给成片换个名字，不能覆盖原片。");
-            if (opt.codec != "prores4444" && opt.codec != "prores" && opt.codec != "nvenc")
-                opt.codec = "h264";
-            bool four = opt.codec == "prores4444", pro = four || opt.codec == "prores";
-            if (!output.EndsWith(pro ? ".mov" : ".mp4", StringComparison.OrdinalIgnoreCase))
-                throw new Exception(pro ? "ProRes 请选择 .mov 文件名。" : "MP4 请选择 .mp4 文件名。");
+                throw new Exception(
+                    L.T("请给成片换个名字，不能覆盖原片。", "Choose a new filename to preserve the source."));
+            var format = ExportFormat.ForOutput(output, false, opt.codec);
+            bool four = format.codec == "prores4444", pro = four || format.codec == "prores";
+            bool web = format.codec == "vp9";
             var size = p.Size(c, opt.edge);
             string rate = c.rate;
             double fps = c.fps;
@@ -353,7 +382,7 @@ namespace JingJian
             var mixFile = temporary + ".pcm";
             try
             {
-                bool audio = Mix(p, table, mixFile, length, progress, token);
+                bool audio = !opt.mute && Mix(p, table, mixFile, length, progress, token);
                 var enc = new List<string>(Media.Quiet);
                 enc.AddRange(new[] { "-f", "rawvideo", "-pixel_format", "rgb48le", "-video_size",
                                      size[0] + "x" + size[1], "-framerate", rate, "-i", "pipe:0" });
@@ -363,16 +392,20 @@ namespace JingJian
                         new[] { "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", mixFile, "-map", "0:v:0", "-map",
                                 "1:a:0", "-af",
                                 "alimiter=limit=0.98:level=false:latency=true,apad,atrim=duration=" + J.F(length),
-                                "-c:a", pro ? "pcm_s24le" : "aac", "-ar", "48000" });
+                                "-c:a",
+                                pro   ? "pcm_s24le"
+                                : web ? "libopus"
+                                      : "aac",
+                                "-ar", "48000" });
                     if (!pro)
-                        enc.AddRange(new[] { "-b:a", "320k", "-ac", "2" });
+                        enc.AddRange(new[] { "-b:a", web ? "160k" : "320k", "-ac", "2" });
                 }
                 else
                     enc.AddRange(new[] { "-map", "0:v:0", "-an" });
                 enc.AddRange(new[] { "-map_metadata", "-1", "-sn", "-dn", "-vf",
                                      "scale=iw:ih:flags=bicubic+accurate_rnd+full_chroma_int:in_range=full:out_range=" +
-                                     "limited:out_color_matrix=bt709,setsar=1,setparams=range=limited:color_" +
-                                     "primaries=bt709:color_trc=bt709:colorspace=bt709",
+                                         "limited:out_color_matrix=bt709,setsar=1,setparams=range=limited:color_" +
+                                         "primaries=bt709:color_trc=bt709:colorspace=bt709",
                                      "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
                                      "-color_trc", "bt709", "-t", J.F(length) });
                 if (pro)
@@ -380,8 +413,18 @@ namespace JingJian
                                          four ? "yuv444p10le" : "yuv422p10le", "-vendor", "apl0", "-threads", "8" });
                 else
                 {
-                    enc.AddRange(new[] { "-pix_fmt", "yuv420p", "-movflags", "+faststart" });
-                    if (opt.codec == "nvenc")
+                    enc.AddRange(new[] { "-pix_fmt", "yuv420p" });
+                    if (format.ext == ".mp4" || format.ext == ".mov" || format.ext == ".m4v")
+                        enc.AddRange(new[] { "-movflags", "+faststart" });
+                    if (format.ext == ".m4v")
+                        enc.AddRange(new[] { "-f", "ipod" });
+                    if (web)
+                        enc.AddRange(new[] { "-c:v", format.encoder, "-crf", "25", "-b:v", "0", "-row-mt", "1",
+                                             "-speed", "3", "-threads", "6" });
+                    else if (format.codec == "hevc")
+                        enc.AddRange(new[] { "-c:v", format.encoder, "-tag:v", "hvc1", "-crf", "19", "-preset",
+                                             "medium", "-x265-params", "pools=4:frame-threads=2:log-level=error" });
+                    else if (format.codec == "nvenc")
                         enc.AddRange(new[] { "-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq",
                                              "16", "-b:v", "0" });
                     else
@@ -407,26 +450,32 @@ namespace JingJian
                         {
                             token.ThrowIfCancellationRequested();
                             var part = p.clips[i];
-                            progress?.Invoke(.1 + .86 * prior / count, "渲染片段  " + (i + 1) + " / " + p.clips.Count);
-                            EmitPart(table[part.source], part.state, p.EffectiveLook(part), bank, size, fps, counts[i], prior, count, write,
-                                     stream, progress, token);
+                            progress?.Invoke(.1 + .86 * prior / count,
+                                             L.T("渲染片段  ", "Rendering clip  ") + (i + 1) + " / " + p.clips.Count);
+                            EmitPart(table[part.source], part.state, p.EffectiveLook(part), bank, size, fps, counts[i],
+                                     prior, count, write, stream, progress, token);
                             prior += counts[i];
                         }
                     }
-                    progress?.Invoke(.97, "写入声音与文件索引");
+                    progress?.Invoke(.97, L.T("写入声音与文件索引", "Writing audio and file index"));
                     write.Check();
                 }
                 token.ThrowIfCancellationRequested();
                 var check = Media.Probe(temporary, token);
+                string expected = pro ? "prores" : format.codec == "nvenc" ? "h264" : format.codec;
                 if (check.width != size[0] || check.height != size[1] || check.audio != audio ||
-                    Math.Abs(check.duration - length) > Math.Max(.08, 2 / fps))
-                    throw new Exception("成片校验失败，请尝试更换编码器或帧率。");
+                    check.codec != expected || Math.Abs(check.duration - length) > Math.Max(.08, 2 / fps))
+                    throw new Exception(L.T("成片校验失败，请尝试更换编码器或帧率。",
+                                            "Output verification failed. Try a different encoder or frame rate."));
                 J.Commit(temporary, output);
-                progress?.Invoke(1, "已完成");
+                progress?.Invoke(1, L.T("已完成", "Complete"));
             }
             catch (Exception ex) when (opt.codec == "nvenc" && !token.IsCancellationRequested)
             {
-                throw new Exception("显卡导出失败，可切换到 MP4 高质量再导出。\n" + ex.Message, ex);
+                throw new Exception(L.T("显卡导出失败，可切换到 MP4 高质量再导出。\n",
+                                        "GPU export failed. Try MP4 with software H.264.\n") +
+                                        ex.Message,
+                                    ex);
             }
             finally
             {

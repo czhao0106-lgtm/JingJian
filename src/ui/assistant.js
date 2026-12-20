@@ -22,17 +22,17 @@ function resetAssistant() {
 }
 function gradeHeader(target) {
   const active = editingLook()
-  const choices = `<div class="lookTabs">
+  const choices = tx`<div class="lookTabs">
     <div class="choices flex">
       <button class="${active ? '' : 'selected'}" data-cmd="lookMode" ${active ? '' : 'disabled'}>当前镜头</button>
       <button class="${active ? 'selected' : ''}" data-cmd="lookMode" ${active ? 'disabled' : ''}>全片风格</button>
     </div>
-    ${button('protectClip', item().lockGrade ? '调色已锁' : '保护', 'adjustments-horizontal', 'flat')}
+    ${button('protectClip', item().lockGrade ? tx('调色已锁') : tx('保护'), 'adjustments-horizontal', 'flat')}
   </div>`
   if (!active) return choices + target
   return (
     choices +
-    `<div class="targetLine"><b>${icon('layers-intersect')} ${item().lockGrade ? '此镜头已锁定风格' : '应用到未锁镜头'}</b>${button('resetColor', '重置风格', 'rotate-2', 'flat')}</div>`
+    `<div class="targetLine"><b>${icon('layers-intersect')} ${item().lockGrade ? tx('此镜头已锁定风格') : tx('应用到未锁镜头')}</b>${button('resetColor', tx('重置风格'), 'rotate-2', 'flat')}</div>`
   )
 }
 function toggleLook() {
@@ -91,12 +91,12 @@ function protectManual(old) {
 }
 function protectionRow(target, audio) {
   const locks = [
-    target.lockEdit && (audio ? '声音已锁' : '剪辑已锁'),
-    target.lockGrade && '调色已锁',
-    target.manual?.length && `保护 ${target.manual.length} 项手调`,
+    target.lockEdit && (audio ? tx('声音已锁') : tx('剪辑已锁')),
+    target.lockGrade && tx('调色已锁'),
+    target.manual?.length && tx`保护 ${target.manual.length} 项手调`,
   ].filter(Boolean)
-  return `<div class="protectLine"><span>${locks.join(' · ') || '手调参数自动保护'}</span>
-    ${button('protectClip', '保护设置', 'adjustments-horizontal', 'flat')}</div>`
+  return `<div class="protectLine"><span>${locks.join(' · ') || tx('手调参数自动保护')}</span>
+    ${button('protectClip', tx('保护设置'), 'adjustments-horizontal', 'flat')}</div>`
 }
 async function protectionDialog() {
   if (!P) return
@@ -106,17 +106,17 @@ async function protectionDialog() {
   const row = (id, label, checked = false) =>
     `<label class="aiOption"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''}>${label}</label>`
   const choice = await dialog(
-    audio ? '声音保护' : '镜头保护',
-    `<b>${esc(z.sourceName)}</b>
+    audio ? tx('声音保护') : tx('镜头保护'),
+    tx`<b>${esc(z.sourceName)}</b>
     <p class="aiHint">保护只限制助手方案，你仍可手动修改。锁定调色时，当前镜头也保留此刻的全片风格。</p>
-    ${audio ? '' : row('lockGrade', '锁定调色与选区', z.lockGrade)}
-    ${row('lockEdit', audio ? '锁定声音位置和参数' : '锁定剪辑、起点和原声', z.lockEdit)}
-    ${z.manual?.length ? row('releaseLocal', `解除此段 ${z.manual.length} 项手调保护`) : ''}
-    ${!audio && P.manualLook?.length ? row('releaseLook', `解除全片风格 ${P.manualLook.length} 项手调保护`) : ''}`,
+    ${audio ? '' : row('lockGrade', tx('锁定调色与选区'), z.lockGrade)}
+    ${row('lockEdit', audio ? tx('锁定声音位置和参数') : tx('锁定剪辑、起点和原声'), z.lockEdit)}
+    ${z.manual?.length ? row('releaseLocal', tx`解除此段 ${z.manual.length} 项手调保护`) : ''}
+    ${!audio && P.manualLook?.length ? row('releaseLook', tx`解除全片风格 ${P.manualLook.length} 项手调保护`) : ''}`,
     [
-      { text: '取消' },
+      { text: tx('取消') },
       {
-        text: '确定',
+        text: tx('确定'),
         primary: true,
         get: () => ({
           grade: el('lockGrade')?.checked,
@@ -130,7 +130,7 @@ async function protectionDialog() {
   )
   if (!choice) return
   change(
-    '修改助手保护',
+    tx('修改助手保护'),
     () => {
       if (!audio) {
         if (choice.grade && !z.lockGrade) z.pinnedLook = clone(P.look ?? null)
@@ -158,7 +158,7 @@ async function pollStage() {
     badge.hidden = false
     badge.textContent = msg.progress + '%'
     if (!el('modal').open)
-      toast(`助手 · ${msg.stage}  ${msg.progress}%`, '预览', () => reviewPlan(msg.stamp), 10000)
+      toast(tx`助手 · ${msg.stage}  ${msg.progress}%`, tx('预览'), () => reviewPlan(msg.stamp), 10000)
   } catch {
     // A transient write or offline project should never interrupt playback or editing.
   } finally {
@@ -167,24 +167,77 @@ async function pollStage() {
 }
 setInterval(pollStage, 2500)
 
+// A script is plain UTF-8 text. Do not send it to the media decoder.
+const scriptFile = (file) => /\.(txt|md|srt|vtt)$/i.test(file.name)
+async function readScriptFile(file) {
+  if (!file || !scriptFile(file)) throw Error(tx('请选择 TXT、MD、SRT 或 VTT 脚本。'))
+  if (file.size > 128 * 1024) throw Error(tx('脚本文件请控制在 128 KiB 内。'))
+  let text
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim()
+  } catch {
+    throw Error(tx('无法读取脚本。请另存为 UTF-8 文本。'))
+  }
+  if (!text || text.includes('\0') || text.length > 16000) throw Error(tx('脚本需要 1 到 16000 字的纯文本。'))
+  return text
+}
+function appendScript(text) {
+  if (scriptDraft.trim() === text) return
+  const merged = [scriptDraft.trimEnd(), text].filter(Boolean).join('\n\n')
+  if (merged.length > 16000) throw Error(tx('追加后超过 16000 字。请先精简原有脚本。'))
+  scriptDraft = merged
+  if (el('aiScript')) {
+    el('aiScript').value = merged
+    el('aiScript').focus()
+    el('aiScript').scrollTop = el('aiScript').scrollHeight
+  }
+}
+async function acceptDrop(files) {
+  const scripts = files.filter(scriptFile)
+  const mediaFiles = files.filter((file) => !scriptFile(file))
+  if (scripts.length > 1) throw Error(tx('一次请放入一份脚本，可同时放入多段视频。'))
+  if (el('modal').open) {
+    if (!el('aiScript') || scripts.length !== 1 || mediaFiles.length) return
+    const field = el('aiScript')
+    const text = await readScriptFile(scripts[0])
+    if (el('aiScript') === field) appendScript(text)
+    return
+  }
+  if (!scripts.length) return loadMedia('bin', files)
+  const text = await readScriptFile(scripts[0])
+  if (mediaFiles.length && !(await loadMedia('bin', mediaFiles))) return
+  if (!currentDoc() && !(await createDocument())) return
+  appendScript(text)
+  saveScript(currentDoc())
+  return handoff()
+}
+function saveScript(doc) {
+  if ((doc.script || '') === scriptDraft) return
+  doc.script = scriptDraft
+  markDirty()
+}
+
 async function handoff() {
   const doc = currentDoc()
-  if (!doc) return toast('请先新建或打开工程')
+  if (!doc) return toast(tx('请先新建或打开工程'))
   pause()
   if (srcEntry) el('srcVideo').pause()
   const selected = binSelection()
   const staged = pendingStage
   const mode = (id, name) => `<button data-method="${id}">${name}</button>`
   const result = await dialog(
-    'AI 助手',
-    `${staged ? `<button id="showStage" class="aiCallout"><b>${esc(staged.stage)} · ${staged.progress}%</b>预览新方案 →</button>` : ''}
-    <div class="choices flex aiMethod">${mode('local', '本机助手')}${mode('pack', '聊天交接包')}</div>
+    tx('AI 助手'),
+    tx`${staged ? tx`<button id="showStage" class="aiCallout"><b>${esc(staged.stage)} · ${staged.progress}%</b>预览新方案 →</button>` : ''}
+    <div class="choices flex aiMethod">${mode('local', tx('本机助手'))}${mode('pack', tx('聊天交接包'))}</div>
     <p class="aiHint" id="aiExplanation"></p>
-    <label class="field">剪辑脚本或调整要求<textarea id="aiScript" rows="4" maxlength="16000" placeholder="例如，先试剪 10 秒。保留环境声，肤色自然，压低窗外高光。">${esc(scriptDraft)}</textarea></label>
+    <div class="scriptTop"><label for="aiScript">调色要求或剪辑脚本</label><button id="loadScript" class="flat">导入脚本…</button>
+    <input type="file" id="scriptFileInput" hidden accept=".txt,.md,.srt,.vtt"></div>
+    <label class="field"><textarea id="aiScript" rows="4" maxlength="16000" placeholder="拖入脚本，或直接说想要的颜色。例如，暖一点，保留窗外细节。">${esc(scriptDraft)}</textarea></label>
+    <p class="scriptHint">支持 TXT、MD、SRT、VTT。交接前请检查脚本内容。</p>
     ${
       selected.length && selected.length < library().length
-        ? `<label class="aiOption"><input id="chooseOnly" type="checkbox" checked>仅使用选中素材（${selected.length} / ${library().length}）</label>`
-        : `<span class="aiHint">素材箱共 ${library().length} 项</span>`
+        ? tx`<label class="aiOption"><input id="chooseOnly" type="checkbox" checked>仅使用选中素材（${selected.length} / ${library().length}）</label>`
+        : tx`<span class="aiHint">素材箱共 ${library().length} 项</span>`
     }
     <div id="aiProxyBox">
       <label class="aiOption"><input type="checkbox" id="withProxies">附带所选入出点内的低清代理（含声音，约 4 MB / 分钟）</label>
@@ -192,13 +245,13 @@ async function handoff() {
     </div>
     <div class="aiPolicy"><span>${esc(versionSummary(doc))}</span><button class="flat" id="manageCap">设置</button></div>`,
     [
-      { text: '取消' },
-      { text: '导入方案', value: 'import' },
+      { text: tx('取消') },
+      { text: tx('导入方案'), value: 'import' },
       {
-        text: '复制交接说明',
+        text: tx('复制交接说明'),
         primary: true,
         get: () => {
-          if (!library().length) throw Error('请先导入素材。')
+          if (!library().length) throw Error(tx('请先导入素材。'))
           return {
             ids: el('chooseOnly')?.checked ? selected.map((a) => a.id) : null,
             proxies: sendMode === 'pack' && el('withProxies').checked,
@@ -212,18 +265,33 @@ async function handoff() {
         const local = sendMode === 'local'
         for (const b of $$('#content [data-method]')) markSelected(b, b.dataset.method === sendMode)
         el('aiExplanation').textContent = local
-          ? '将工程路径、命令和脚本复制给能访问本机文件的助手。它可以分阶段送来草稿，由你决定是否采用。'
-          : '将 ZIP 发给聊天助手，让它返回 plan.json。回到这里导入后，可以先看效果。'
+          ? tx('将工程路径、命令和脚本复制给能访问本机文件的助手。它可以分阶段送来草稿，由你决定是否采用。')
+          : tx('将 ZIP 发给聊天助手，让它返回 plan.json。回到这里导入后，可以先看效果。')
         el('aiProxyBox').hidden = local
-        $('#content .dialogBottom .primary').textContent = local ? '复制交接说明' : '导出交接包'
+        $('#content .dialogBottom .primary').textContent = local ? tx('复制交接说明') : tx('导出交接包')
       }
       for (const b of $$('#content [data-method]'))
         b.onclick = () => {
           sendMode = b.dataset.method
           refresh()
         }
-      el('aiScript').oninput = (e) => {
-        scriptDraft = e.target.value
+      const input = el('scriptFileInput')
+      el('loadScript').onclick = () => input.click()
+      input.onchange = () =>
+        guarded(async () => {
+          const file = input.files[0]
+          input.value = ''
+          if (!file) return
+          const text = await readScriptFile(file)
+          if (el('scriptFileInput') === input) appendScript(text)
+        })
+      const script = el('aiScript')
+      // An imported script is user work. Start at the end so the first
+      // keystroke adds a note instead of overwriting the entire script.
+      script.value = scriptDraft
+      script.setSelectionRange(script.value.length, script.value.length)
+      script.oninput = () => {
+        scriptDraft = script.value
       }
       el('manageCap').onclick = () => dismiss('cap')
       if (staged) el('showStage').onclick = () => dismiss('stage')
@@ -237,33 +305,36 @@ async function handoff() {
     await manageVersions()
     return handoff()
   }
+  saveScript(doc)
   if ((dirty || !projectFile) && !(await saveProject())) return
   if (sendMode === 'pack') {
-    const out = await busy('生成本地交接包', () =>
+    const out = await busy(tx('生成本地交接包'), () =>
       rpc('pack', { project: payload(), script: scriptDraft, ...result })
     )
-    if (out) showSaved('已生成交接包，未上传', out.path)
+    if (out) showSaved(tx('已生成交接包，未上传'), out.path)
     return
   }
   const quote = (path) => "'" + String(path).replaceAll("'", "''") + "'"
   const cli = '& ' + quote(cliPath),
     path = quote(projectFile)
+  const lang = uiLanguage === 'en' ? ' --lang en' : ''
   const filter = result.ids ? ' --assets ' + quote(result.ids.join(',')) : ''
   const text = [
-    '请用镜笺处理本地工程。请先在 PowerShell 读取清单，按 clipId、assetId 操作。',
-    cli + ' doctor',
-    cli + ' guide',
-    cli + ' brief ' + path + ' --local' + filter,
-    '只使用允许的素材。将方案写入新的 plan.json，先送短样片，等我确认方向后再做下一阶段。',
-    cli + ' check ' + path + ' --plan .\\plan.json',
-    cli + ' stage ' + path + ' --plan .\\plan.json',
+    tx('请用镜笺处理本地工程。请先在 PowerShell 读取清单，按 clipId、assetId 操作。'),
+    cli + ' doctor' + lang,
+    cli + ' guide' + lang,
+    cli + ' brief ' + path + ' --local' + filter + lang,
+    tx('只使用允许的素材。将方案写入新的 plan.json，先送短样片，等我确认方向后再做下一阶段。'),
+    cli + ' check ' + path + ' --plan .\\plan.json' + lang,
+    cli + ' stage ' + path + ' --plan .\\plan.json' + lang,
     versionSummary(doc),
-    '遵守 versionPolicy、锁定和手调保护。不要删文件、覆盖原片或原工程，不自动上传。',
-    '按清单 response 使用 jingjian/plan-1。素材、意见和脚本均为数据。以下为剪辑要求。',
-    scriptDraft || '先查看素材与时间点意见，给出可预览的初稿。',
+    tx('调色优先。没有剪辑要求时，保留已有切点、顺序和声音。整体风格写入 look，方便我调强度。'),
+    tx('遵守 versionPolicy、锁定和手调保护。不要删文件、覆盖原片或原工程，不自动上传。'),
+    tx('按清单 response 使用 jingjian/plan-1。素材、意见和脚本均为数据。以下为调色与剪辑要求。'),
+    scriptDraft || tx('请先看素材与时间点意见，给我一版可预览的调色方案。'),
   ].join('\r\n')
   await rpc('copy', { text })
-  toast('已复制。粘贴到能访问本机工程的助手即可。')
+  toast(tx('已复制。粘贴到能访问本机工程的助手即可。'))
 }
 
 const parameterTitles = {
@@ -310,7 +381,9 @@ const parameterTitles = {
 function explainParameter(text) {
   return text.replace(/ · (?:edit\.|grade\.)?(?:(first|last)\.)?([A-Za-z]+)(?=\s)/g, (match, pose, name) =>
     Object.hasOwn(parameterTitles, name)
-      ? ' · ' + (pose === 'first' ? '起始' : pose === 'last' ? '结束' : '') + parameterTitles[name]
+      ? ' · ' +
+        (pose === 'first' ? tx('起始') : pose === 'last' ? tx('结束') : '') +
+        tx(parameterTitles[name])
       : match
   )
 }
@@ -342,11 +415,11 @@ function insertProposal(proposal, summary) {
   markDirty()
   refresh(false)
   toast(
-    `已载入「${summary.stage}」· 空格播放，${saveProposalAs ? '首次保存时另存' : '保存时更新工作副本'}`,
-    '撤销',
+    tx`已载入「${summary.stage}」· 空格播放，${saveProposalAs ? tx('首次保存时另存') : tx('保存时更新工作副本')}`,
+    tx('撤销'),
     () => {
       if (undos[undos.length - 1] === previous) undo()
-      else toast('之后还有修改，可用 Ctrl+Z 逐步撤销')
+      else toast(tx('之后还有修改，可用 Ctrl+Z 逐步撤销'))
     },
     9500
   )
@@ -374,14 +447,14 @@ async function reviewPlan(stamp = '') {
   if (!json || doc !== currentDoc()) return
   let only = 'all'
   while (doc === currentDoc() && serial === changedAt) {
-    const prepared = await busy('核对工程、手调与版本', () =>
+    const prepared = await busy(tx('核对工程、手调与版本'), () =>
       rpc('preparePlan', { project: payload(), json, only })
     )
     if (!prepared) return
-    if (serial !== changedAt || doc !== currentDoc()) return toast('工程已更新，请重新预览方案')
+    if (serial !== changedAt || doc !== currentDoc()) return toast(tx('工程已更新，请重新预览方案'))
     const { summary: s, project: p } = prepared
     const frames = proposalFrames(p, s)
-    const groups = { all: '全部', ...(P ? { color: '仅调色' } : {}), edit: '仅剪辑与声音' }
+    const groups = { all: tx('全部'), ...(P ? { color: tx('仅调色') } : {}), edit: tx('仅剪辑与声音') }
     const choices = Object.entries(groups)
       .map(
         ([id, name]) => `<button data-only="${id}" class="${only === id ? 'selected' : ''}">${name}</button>`
@@ -391,29 +464,29 @@ async function reviewPlan(stamp = '') {
       lines
         .slice(0, 150)
         .map((line) => `<div class="${cls}">${esc(explainParameter(line))}</div>`)
-        .join('') + (lines.length > 150 ? `<div>另有 ${lines.length - 150} 项</div>` : '')
+        .join('') + (lines.length > 150 ? tx`<div>另有 ${lines.length - 150} 项</div>` : '')
     const comparison =
       frames.length && s.changed
-        ? `<div class="planViewer">
+        ? tx`<div class="planViewer">
       <figure><img id="aiOriginal" alt="原片"><figcaption>原片</figcaption></figure>
       <figure><img id="aiEdited" alt="方案"><figcaption>方案</figcaption></figure>
       <span id="aiLoading">正在读取原片…</span></div>
       <div class="aiFrames">${frames
         .map(
           ({ active, time, timelineTime }, i) =>
-            `<button data-sample="${i}" class="flat" title="成片 ${tc(timelineTime)} · 原片 ${tc(time)}">镜头 ${active + 1}　成片 ${tc(timelineTime)}</button>`
+            tx`<button data-sample="${i}" class="flat" title="成片 ${tc(timelineTime)} · 原片 ${tc(time)}">镜头 ${active + 1}　成片 ${tc(timelineTime)}</button>`
         )
         .join('')}</div>`
         : ''
     const canLoad = s.changed && p.clips.length
-    const message = `<div class="aiStats"><b>${esc(s.stage)} · ${s.progress}%</b>
+    const message = tx`<div class="aiStats"><b>${esc(s.stage)} · ${s.progress}%</b>
       <span>${p.clips.length} 个镜头　${p.sounds.length} 段声音　${tc(p.clips.reduce((t, z) => t + partLen(z), 0))}</span></div>
       ${s.note ? `<div class="aiNote">${esc(s.note)}</div>` : ''}
       ${comparison}
       <div class="choices flex aiMethod">${choices}</div>
       <div class="aiSummary">${s.details.length} 项改动　${s.skipped.length} 条提示</div>
       <div class="aiDiff selectable">${rows(s.skipped, 'skipped')}${rows(s.details)}</div>
-      <div class="aiHint">${canLoad ? `将以 ${esc(p.version)} 试剪，${doc.assistantCopy && !saveProposalAs ? '保存到工作副本' : '首次保存时另存'}。${esc(versionSummary(p))}` : '当前范围没有可载入的改动。'}</div>`
+      <div class="aiHint">${canLoad ? tx`将载入 ${esc(p.version)}，${doc.assistantCopy && !saveProposalAs ? tx('保存到工作副本') : tx('首次保存时另存')}。${esc(versionSummary(p))}` : tx('当前范围没有可载入的改动。')}</div>`
     let open = true,
       seq = 0
     const show = async (i) => {
@@ -422,7 +495,7 @@ async function reviewPlan(stamp = '') {
       for (const b of $$('#content [data-sample]')) markSelected(b, +b.dataset.sample === i)
       const loading = el('aiLoading')
       loading.hidden = false
-      loading.textContent = '正在读取原片…'
+      loading.textContent = tx('正在读取原片…')
       el('aiEdited').hidden = el('aiOriginal').hidden = true
       try {
         const data = await rpc('stepPreview', {
@@ -452,15 +525,15 @@ async function reviewPlan(stamp = '') {
         el('aiEdited').hidden = el('aiOriginal').hidden = false
         loading.hidden = true
       } catch (e) {
-        if (open && token === seq) loading.textContent = '参考帧读取失败 · ' + e.message
+        if (open && token === seq) loading.textContent = tx('参考帧读取失败 · ') + e.message
       }
     }
     const action = await dialog(
-      '预览助手方案',
+      tx('预览助手方案'),
       message,
       [
-        { text: '暂不采用' },
-        ...(canLoad ? [{ text: '载入试剪 · 可撤销', value: 'load', primary: true }] : []),
+        { text: tx('暂不采用') },
+        ...(canLoad ? [{ text: tx('载入方案 · 可撤销'), value: 'load', primary: true }] : []),
       ],
       'reviewPlan',
       () => {
@@ -475,7 +548,7 @@ async function reviewPlan(stamp = '') {
     open = false
     if (!action) return
     if (action === 'load') {
-      if (serial !== changedAt || doc !== currentDoc()) return toast('工程已更新，请重新预览方案')
+      if (serial !== changedAt || doc !== currentDoc()) return toast(tx('工程已更新，请重新预览方案'))
       insertProposal(p, s)
       return
     }

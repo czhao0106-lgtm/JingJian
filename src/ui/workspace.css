@@ -784,7 +784,8 @@ body:not(.focus, .binClosed) #timeline {
     left: auto;
   }
   body:not(.binClosed) #viewerBar {
-    justify-content: space-between;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 4px;
   }
   body:not(.binClosed) #transport {
     padding: 0 6px;

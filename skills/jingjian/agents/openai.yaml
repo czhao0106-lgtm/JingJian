@@ -1,6 +1,6 @@
 interface:
-  display_name: "镜笺 · 剪辑与调色"
-  short_description: "按素材和脚本先做可预览的试剪与调色方案，保留原版和手调。"
-  default_prompt: "用 $jingjian 读取我指定的镜笺工程或交接包，先做一段可编辑的试剪，等我确认方向。"
+  display_name: "镜笺 · AI 调色"
+  short_description: "按素材和脚本先试调，保留原版与手调，按需剪辑和导出。"
+  default_prompt: "用 $jingjian 读取我指定的镜笺工程或交接包，先给我一版能微调的调色样片。保留已有的剪辑和手调。"
 policy:
   allow_implicit_invocation: true

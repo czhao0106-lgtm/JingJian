@@ -31,9 +31,12 @@ Desktop.ini
 *.jjp
 *.cube
 folders.json
+language.txt
 recent.txt
 *.mp4
 *.MP4
+*.m4v
+*.M4V
 *.mov
 *.MOV
 *.mxf
@@ -46,6 +49,9 @@ recent.txt
 *.wav
 *.WAV
 *.aiff
+*.aif
+*.opus
+*.OPUS
 *.flac
 *.m4a
 *.mp3

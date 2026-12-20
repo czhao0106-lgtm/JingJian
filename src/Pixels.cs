@@ -32,7 +32,7 @@ namespace JingJian
         static unsafe byte[] Raster(Region region, int w, int h)
         {
             if (w < 2 || h < 2 || w > 4096 || h > 4096)
-                throw new Exception("选区预览尺寸无效。");
+                throw new Exception(L.T("选区预览尺寸无效。", "Invalid mask preview size."));
             var data = new byte[w * h];
             var points = region.points.SelectMany(p => p).Select(x => (float)x).ToArray();
             fixed(byte *bytes = data) fixed(float *poly = points)
@@ -103,7 +103,7 @@ namespace JingJian
                                  bool bypass = false)
         {
             if (w < 1 || h < 1 || dw < 1 || dh < 1 || raw.LongLength < 6L * w * h || result.LongLength < 6L * dw * dh)
-                throw new Exception("读取的像素数量不足。");
+                throw new Exception(L.T("读取的像素数量不足。", "Incomplete pixel data."));
             double[] mat = Matrix(edit, edit.At(sourceTime), w, h, dw, dh);
             int samples = mat[0] * mat[0] + mat[3] * mat[3] > 1.9 ? 4 : 1;
             var pins = new List<GCHandle>();

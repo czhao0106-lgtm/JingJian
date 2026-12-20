@@ -52,7 +52,7 @@ function libraryAdd(assets, select = true) {
     if (count) markDirty()
     paintLibrary()
     $('#binGrid .picked')?.scrollIntoView({ block: 'nearest' })
-    toast(count ? '素材箱已加入 ' + count + ' 项，双击可预览裁切' : '素材已在箱内，已为你选中')
+    toast(count ? tx('素材箱已加入 ') + count + tx(' 项，双击可预览裁切') : tx('素材已在箱内，已为你选中'))
   }
 }
 function mediaInUse(path) {
@@ -92,20 +92,21 @@ function paintLibrary() {
           const name = esc(a.sourceName || prettyFile(a.source))
           const detail = m
             ? m.audioOnly
-              ? '音频'
+              ? tx('音频')
               : m.width + ' × ' + m.height + ' · ' + num(m.fps, 2) + 'p'
-            : '文件离线'
+            : tx('文件离线')
           const span = tc(Math.max(0, a.end - a.start))
           const cover = t?.strip
             ? `<i class="poster" style="background-image:url('${posterURL(entry)}');background-size:${100 * (t.count || 1)}% 100%;background-position:${t.count > 1 ? '19.05' : '0'}% center"></i>`
             : icon(m?.audioOnly ? 'music' : 'movie')
-          return `<div class="binCard${m ? '' : ' offline'}" draggable="${!!m}" role="option" tabindex="-1" data-binx="${i}" title="${esc(a.source)}&#10;${m ? tc(a.start) + ' → ' + tc(a.end) + '   双击预览，右键查看更多' : '原文件不可用'}">
+          return tx`<div class="binCard${m ? '' : ' offline'}" draggable="${!!m}" role="option" tabindex="-1" data-binx="${i}" title="${esc(a.source)}&#10;${m ? tc(a.start) + ' → ' + tc(a.end) + tx('   双击预览，右键查看更多') : tx('原文件不可用')}">
     <div class="thumb">${cover}<span class="binDuration ${cut ? 'cut' : ''}">${span.slice(0, span.length - 4)}</span>${a.favorite ? '<b>★</b>' : ''}${mediaInUse(a.source) ? '<em></em>' : ''}</div>
     <div class="binMeta"><b>${name}</b><small>${detail}</small></div>
     <button class="flat ib quickAdd" title="将所选范围加入时间线" ${m ? '' : 'disabled'}>${icon('plus')}</button></div>`
         })
         .join('')
-    : `<div class="noMedia">${icon('files')}<b>${all.length ? '没有匹配的素材' : '拖放到这里'}</b><span>${all.length ? '换个筛选条件试试' : '视频、音频或文件夹'}</span></div>`
+    : `<div class="noMedia">${icon('files')}<b>${all.length ? tx('没有匹配的素材') : tx('拖放到这里')}</b><span>${all.length ? tx('换个筛选条件试试') : tx('视频、音频或文件夹')}</span></div>`
+  watchLibraryPosters(all)
   syncBinSelection()
 }
 function syncBinSelection() {
@@ -121,10 +122,10 @@ function syncBinSelection() {
   el('appendBin').disabled = !entries.length || entries.some((a) => !asset(a.source))
   el('binHint').textContent =
     entries.length > 1
-      ? '选中 ' + entries.length + ' 项，按选中顺序添加'
+      ? tx('选中 ') + entries.length + tx(' 项，按选中顺序添加')
       : one
         ? tc(one.start) + '  →  ' + tc(one.end)
-        : '双击预览 · 拖到时间线插入'
+        : tx('双击预览 · 拖到时间线插入')
 }
 function selectMedia(a, ev = {}) {
   const visible = visibleMedia()
@@ -144,14 +145,14 @@ function selectMedia(a, ev = {}) {
 function removeBinItems() {
   const picks = binSelection()
   if (picks.some((v) => mediaInUse(v.source)))
-    return toast('选中素材仍在时间线上，先移除相应片段即可从素材箱移除')
+    return toast(tx('选中素材仍在时间线上，先移除相应片段即可从素材箱移除'))
   if (!picks.length) return
   if (srcEntry && picks.includes(srcEntry)) closeSource()
   currentDoc().bin = library().filter((v) => !picks.includes(v))
   selectedBin.clear()
   paintLibrary()
   markDirty()
-  toast('已从素材箱移除，磁盘原文件保留')
+  toast(tx('已从素材箱移除，磁盘原文件保留'))
 }
 async function ensureMonitors(entries) {
   const paths = [...new Set(entries.map((a) => a.source))].filter((path) => !asset(path)?.url)
@@ -159,7 +160,7 @@ async function ensureMonitors(entries) {
   const queued = paths.map((path) => pendingMonitors.get(path)).filter(Boolean)
   if (queued.length) await Promise.all(queued)
   if (paths.every((path) => asset(path)?.url)) return true
-  const data = await busy('准备所选素材的预览', () => rpc('previewItems', { paths }))
+  const data = await busy(tx('准备所选素材的预览'), () => rpc('previewItems', { paths }))
   if (!data) return false
   for (const a of data) media.set(a.meta.path, a)
   paintLibrary()
@@ -167,13 +168,13 @@ async function ensureMonitors(entries) {
 }
 async function placeMedia(entries = binSelection(), index = null, soundAt = null, asAudio = false) {
   if (!currentDoc() || !entries.length || busyCount) return
-  if (entries.some((a) => !asset(a.source))) return toast('文件离线，请检查素材路径')
+  if (entries.some((a) => !asset(a.source))) return toast(tx('文件离线，请检查素材路径'))
   const clips = entries.filter((a) => !asAudio && !asset(a.source).meta.audioOnly),
     sounds = entries.filter((a) => asAudio || asset(a.source).meta.audioOnly)
-  if (!P && !clips.length) return toast('请先拖入一段画面，再添加独立声音')
-  if (sounds.some((a) => !asset(a.source).meta.audio)) return toast('所选素材没有音轨')
+  if (!P && !clips.length) return toast(tx('请先拖入一段画面，再添加独立声音'))
+  if (sounds.some((a) => !asset(a.source).meta.audio)) return toast(tx('所选素材没有音轨'))
   if (clips.length + (P?.clips.length || 0) > 200 || sounds.length + (P?.sounds.length || 0) > 200)
-    return toast('时间线最多可有 200 个视频片段和 200 段独立声音')
+    return toast(tx('时间线最多可有 200 个视频片段和 200 段独立声音'))
   pause()
   el('srcVideo').pause()
   closeSource()
@@ -219,11 +220,11 @@ async function placeMedia(entries = binSelection(), index = null, soundAt = null
     place()
     syncP()
     beginState = was
-    commit('加入首段画面')
+    commit(tx('加入首段画面'))
     setBlank(false)
     setMode('graded')
     refresh(false)
-  } else change(clips.length ? '从素材箱加入片段' : '从素材箱加入声音', place)
+  } else change(clips.length ? tx('从素材箱加入片段') : tx('从素材箱加入声音'), place)
   requestAnimationFrame(() => {
     const area = el('trackScroll')
     if (P)
@@ -232,7 +233,7 @@ async function placeMedia(entries = binSelection(), index = null, soundAt = null
         (trackWidth() * current) / Math.max(0.001, total()) - area.clientWidth * 0.33
       )
   })
-  if (sounds.length && sound().at + dur(sound()) > total() + 0.02) toast('声音已加入，导出到画面结束处')
+  if (sounds.length && sound().at + dur(sound()) > total() + 0.02) toast(tx('声音已加入，导出到画面结束处'))
 }
 function libraryKey(e, k) {
   if (srcEntry && !(e.ctrlKey || e.metaKey)) {
@@ -337,7 +338,7 @@ async function previewSource(a = binSelection()[0]) {
   v.onerror = () => {
     if (token === srcRef && srcEntry) {
       closeSource()
-      toast('无法读取该素材的预览，请检查媒体解码组件')
+      toast(tx('无法读取该素材的预览，请检查媒体解码组件'))
     }
   }
   v.src = entry.url
@@ -464,17 +465,22 @@ gridEl.oncontextmenu = (e) => {
     one = many.length === 1,
     unavailable = many.some((x) => !asset(x.source))
   menu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [
-    { text: '预览与裁切', icon: 'player-play', fn: () => previewSource(a), disabled: !one || unavailable },
-    { text: '加入时间线', icon: 'plus', fn: () => placeMedia(), disabled: unavailable },
     {
-      text: '仅添加声音',
+      text: tx('预览与裁切'),
+      icon: 'player-play',
+      fn: () => previewSource(a),
+      disabled: !one || unavailable,
+    },
+    { text: tx('加入时间线'), icon: 'plus', fn: () => placeMedia(), disabled: unavailable },
+    {
+      text: tx('仅添加声音'),
       icon: 'music',
       fn: () => placeMedia(many, null, null, true),
       disabled: !P || many.some((x) => !asset(x.source)?.meta.audio),
     },
     null,
     {
-      text: a.favorite ? '取消收藏' : '收藏素材',
+      text: a.favorite ? tx('取消收藏') : tx('收藏素材'),
       icon: 'flag-3',
       fn: () => {
         const liked = !a.favorite
@@ -483,7 +489,7 @@ gridEl.oncontextmenu = (e) => {
         paintLibrary()
       },
     },
-    { text: '从素材箱移除', icon: 'trash', hot: 'Del', fn: removeBinItems },
+    { text: tx('从素材箱移除'), icon: 'trash', hot: 'Del', fn: removeBinItems },
   ])
 }
 gridEl.ondragstart = (e) => {

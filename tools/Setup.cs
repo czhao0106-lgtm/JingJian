@@ -37,7 +37,8 @@ namespace JingJian.Setup
         static void NoLink(string path)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("为避免误改链接目录，已停止操作。\n" + path);
+                throw new IOException(
+                    L.T("为避免误改链接目录，已停止操作。\n", "Stopped to avoid changing a linked folder.\n") + path);
         }
         IEnumerable<string> Contents(string path, string prefix = "")
         {
@@ -51,7 +52,8 @@ namespace JingJian.Setup
             {
                 string child = prefix + Path.GetFileName(dir) + "/";
                 if (!Files.Any(n => n.StartsWith(child, StringComparison.Ordinal)))
-                    throw new IOException("发现未受管理的子目录，已停止。" + dir);
+                    throw new IOException(
+                        L.T("发现未受管理的子目录，已停止。", "Unmanaged subfolder found. Operation stopped.") + dir);
                 foreach (string name in Contents(dir, child))
                     yield return name;
             }
@@ -83,7 +85,10 @@ namespace JingJian.Setup
         public void Check(string path)
         {
             if (File.Exists(path) || Directory.Exists(path) && !Owned(path))
-                throw new IOException("目录不属于安装器或含有本地修改，已保留原样。请先备份并移开此目录。\n" + path);
+                throw new IOException(L.T("目录不属于安装器或含有本地修改，已保留原样。请先备份并移开此目录。\n",
+                                          "This folder is unmanaged or locally modified. It was left untouched. Back " +
+                                          "it up and move it first.\n") +
+                                      path);
         }
         // A customized skill must not prevent an independent app update.
         public bool CanManage(out bool installed)
@@ -118,7 +123,10 @@ namespace JingJian.Setup
             {
                 var origin = Origin(file);
                 if (!File.Exists(origin))
-                    throw new FileNotFoundException("安装包不完整，请解压整个 ZIP 后运行 Setup.exe。\n" + file);
+                    throw new FileNotFoundException(
+                        L.T("安装包不完整，请解压整个 ZIP 后运行 Setup.exe。\n",
+                            "Incomplete package. Extract the entire ZIP and run Setup.exe.\n") +
+                        file);
                 NoLink(origin);
             }
             var created = new List<string>();
@@ -133,14 +141,14 @@ namespace JingJian.Setup
                     created.Add(path);
                     var digest = Digest(path);
                     if (digest != Digest(origin))
-                        throw new IOException("文件复制校验失败。" + file);
+                        throw new IOException(L.T("文件复制校验失败。", "File copy verification failed.") + file);
                     proof.Add(file + "\t" + digest);
                 }
                 string receipt = Path.Combine(tmp, Receipt);
                 File.WriteAllLines(receipt, proof, Utf8);
                 created.Add(receipt);
                 if (!Owned(tmp))
-                    throw new IOException("安装副本校验失败。");
+                    throw new IOException(L.T("安装副本校验失败。", "Installation verification failed."));
                 return tmp;
             }
             catch
@@ -186,7 +194,8 @@ namespace JingJian.Setup
         public Deployment(string release, string local, string profile)
         {
             if (!Path.IsPathRooted(release) || !Path.IsPathRooted(local) || !Path.IsPathRooted(profile))
-                throw new IOException("找不到当前用户的本地安装位置。");
+                throw new IOException(
+                    L.T("找不到当前用户的本地安装位置。", "Unable to find a local install path for this user."));
             Data = Path.Combine(local, "JingJian");
             string target = Path.Combine(local, "Programs", "JingJian");
             App = new Component(
@@ -238,7 +247,7 @@ namespace JingJian.Setup
         public void Rollback(bool skill)
         {
             if (!Directory.Exists(App.Previous))
-                throw new IOException("还没有上一版安装备份。");
+                throw new IOException(L.T("还没有上一版安装备份。", "No previous installation to restore."));
             var units = skill && Directory.Exists(Skill.Previous) ? new[] { App, Skill } : new[] { App };
             var undo = new Stack<Action>();
             void Move(string from, string to)
@@ -253,7 +262,7 @@ namespace JingJian.Setup
                     c.Check(c.Target);
                     c.Check(c.Previous);
                     if (!Directory.Exists(c.Target))
-                        throw new IOException("安装目录不存在。" + c.Target);
+                        throw new IOException(L.T("安装目录不存在。", "Installation folder missing.") + c.Target);
                     var tmp = c.Previous + "-" + Guid.NewGuid().ToString("N");
                     Move(c.Target, tmp);
                     Move(c.Previous, c.Target);
@@ -290,7 +299,7 @@ namespace JingJian.Setup
         {
             string menu = Folder(Environment.SpecialFolder.Programs);
             if (String.IsNullOrEmpty(menu))
-                throw new IOException("未找到开始菜单目录。");
+                throw new IOException(L.T("未找到开始菜单目录。", "Start menu folder missing."));
             string path = Path.Combine(menu, "镜笺 JingJian.lnk");
             if (remove && !File.Exists(path))
                 return;
@@ -303,7 +312,8 @@ namespace JingJian.Setup
             {
                 string existing = (string)t.InvokeMember("TargetPath", BindingFlags.GetProperty, null, link, null);
                 if (!String.Equals(existing, program, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("同名快捷方式指向其他文件，已保留。");
+                    throw new IOException(L.T("同名快捷方式指向其他文件，已保留。",
+                                              "An existing shortcut points to a different file and was preserved."));
                 if (remove)
                     File.Delete(path);
                 return;
@@ -323,95 +333,148 @@ namespace JingJian.Setup
                 var install = new Deployment(AppDomain.CurrentDomain.BaseDirectory,
                                              Folder(Environment.SpecialFolder.LocalApplicationData),
                                              Folder(Environment.SpecialFolder.UserProfile));
-                using (var form = new Form { Text = "镜笺  ·  安装与更新", ClientSize = new Size(508, 334),
-                                             StartPosition = FormStartPosition.CenterScreen,
-                                             FormBorderStyle = FormBorderStyle.FixedDialog,
-                                             Font = new Font("Microsoft YaHei UI", 9), MaximizeBox = false,
-                                             AutoScaleMode = AutoScaleMode.Dpi,
-                                             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
-                {
-                    bool installed = Directory.Exists(install.App.Target);
-                    var title = new Label { Text = "镜笺    JingJian  2.1", AutoSize = true, Left = 22, Top = 20,
-                                            Font = new Font(form.Font.FontFamily, 15, FontStyle.Bold) };
-                    var info =
-                        new Label { Left = 25,
-                                    Top = 64,
-                                    Width = 460,
-                                    Height = 102,
-                                    AutoEllipsis = true,
-                                    Text = "安装到当前用户，更新前请关闭镜笺。\n" + install.App.Target +
-                                           "\n\n工程、成片和缓存单独存放，更新与卸载时保留。\n" + install.Data };
-                    bool available = install.Skill.CanManage(out bool hasSkill);
-                    var skill = new CheckBox { Left = 25,
-                                               Top = 174,
-                                               Width = 465,
-                                               Height = 27,
-                                               Checked = hasSkill,
-                                               Enabled = available,
-                                               Text = "同时管理当前用户的 Codex Skill（可选）" };
-                    var detail = new Label { Left = 43, Top = 206, Width = 445, Height = 49,
-                                             Text = "勾选后，安装、更新或卸载时一并处理 jingjian " +
-                                                    "技能。\n仅提供本地操作说明，不会自动上传文件或启动后台服务。" };
-                    if (!available)
-                        detail.Text = "同名技能或备份含有本地修改，或无法读取。将保留现有内容，\n只管理镜笺程序。";
-                    var apply = new Button { Text = installed ? "更新镜笺" : "安装镜笺", Left = 369, Top = 276,
-                                             Size = new Size(112, 35) };
-                    var back = new Button { Text = "恢复上一版", Left = 142, Top = 276, Size = new Size(116, 35),
-                                            Visible = Directory.Exists(install.App.Previous) };
-                    var uninstall = new Button { Text = "卸载", Left = 25, Top = 276, Size = new Size(105, 35),
-                                                 Visible = installed };
-                    void Run(string op)
+                L.Load(install.Data);
+                string originalLanguage = L.Code;
+                bool? selectedSkill = null;
+                while (true)
+                    using (var form = new Form {
+                        Text = L.T("镜笺  ·  安装与更新", "JingJian  ·  Setup"), ClientSize = new Size(508, 334),
+                        StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+                        Font = new Font("Microsoft YaHei UI", 9), MaximizeBox = false,
+                        AutoScaleMode = AutoScaleMode.Dpi, Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+                    })
                     {
-                        try
+                        bool installed = Directory.Exists(install.App.Target);
+                        var title = new Label { Text = L.T("镜笺    JingJian  2.1", "JingJian  2.1"), AutoSize = true,
+                                                Left = 22, Top = 20,
+                                                Font = new Font(form.Font.FontFamily, 15, FontStyle.Bold) };
+                        var language = new Button { Text = L.English ? "简体中文" : "English", Left = 370, Top = 17,
+                                                    Size = new Size(110, 34) };
+                        var info = new Label {
+                            Left = 25,
+                            Top = 64,
+                            Width = 460,
+                            Height = 102,
+                            AutoEllipsis = true,
+                            Text = L.T("安装到当前用户，更新前请关闭镜笺。\n",
+                                       "Installs for this user. Close JingJian before updating.\n") +
+                                   install.App.Target +
+                                   L.T("\n\n工程、成片和缓存单独存放，更新与卸载时保留。\n",
+                                       "\n\nYour projects, exports and cache are kept here, even on uninstall.\n") +
+                                   install.Data
+                        };
+                        bool available = install.Skill.CanManage(out bool hasSkill);
+                        var skill = new CheckBox { Left = 25,
+                                                   Top = 174,
+                                                   Width = 465,
+                                                   Height = 27,
+                                                   Checked = available && (selectedSkill ?? hasSkill),
+                                                   Enabled = available,
+                                                   Text = L.T("同时管理当前用户的 Codex Skill（可选）",
+                                                              "Manage the Codex Skill for this user (optional)") };
+                        var detail =
+                            new Label { Left = 43, Top = 206, Width = 445, Height = 49,
+                                        Text = L.T("勾选后，安装、更新或卸载时一并处理 jingjian ",
+                                                   "Install, update or remove the jingjian ") +
+                                               L.T("技能。\n仅提供本地操作说明，不会自动上传文件或启动后台服务。",
+                                                   "Skill with the app.\nLocal instructions only. No automatic " +
+                                                   "uploads or background service.") };
+                        if (!available)
+                            detail.Text =
+                                L.T("同名技能或备份含有本地修改，或无法读取。将保留现有内容，\n只管理镜笺程序。",
+                                    "The existing skill or backup has changes or is unreadable.\nOnly the app will " +
+                                    "be managed.");
+                        var apply =
+                            new Button { Text = installed ? L.T("更新镜笺", "Update") : L.T("安装镜笺", "Install"),
+                                         Left = 369, Top = 276, Size = new Size(112, 35) };
+                        var back =
+                            new Button { Text = L.T("恢复上一版", "Roll back"), Left = 142, Top = 276,
+                                         Size = new Size(116, 35), Visible = Directory.Exists(install.App.Previous) };
+                        var uninstall = new Button { Text = L.T("卸载", "Uninstall"), Left = 25, Top = 276,
+                                                     Size = new Size(105, 35), Visible = installed };
+                        language.Click += (s, e) =>
                         {
-                            bool remove = op == "卸载";
-                            if (remove &&
-                                MessageBox.Show(form,
-                                                "移除镜笺程序和安装备份" + (skill.Checked ? "以及配套技能" : "") +
-                                                    "？工程和素材保留。",
-                                                "卸载镜笺", MessageBoxButtons.OKCancel,
-                                                MessageBoxIcon.Warning) != DialogResult.OK)
-                                return;
-                            if (remove)
-                                install.Uninstall(skill.Checked);
-                            else if (op == "恢复上一版")
-                                install.Rollback(skill.Checked);
-                            else
-                                install.Install(skill.Checked);
-                            string program = Path.Combine(install.App.Target, "镜笺.exe");
-                            string message = remove
-                                                 ? "已卸载，工程和用户数据保留。"
-                                                 : "已完成。可从开始菜单打开镜笺。\n" + program +
-                                                       (skill.Checked ? "\n重开 Codex 会话后可试用 $jingjian。" : "") +
-                                                       "\n请确保已安装 WebView2 Runtime 和 FFmpeg。";
+                            selectedSkill = skill.Checked;
+                            L.English = !L.English;
+                            form.DialogResult = DialogResult.Retry;
+                        };
+                        void Run(string op)
+                        {
                             try
                             {
-                                Shortcut(program, remove);
+                                bool remove = op == "remove";
+                                if (remove &&
+                                    MessageBox.Show(
+                                        form,
+                                        L.T("移除镜笺程序和安装备份", "Remove JingJian and its installation backup") +
+                                            (skill.Checked ? L.T("以及配套技能", " and the included skill") : "") +
+                                            L.T("？工程和素材保留。", "? Projects and media will be kept."),
+                                        L.T("卸载镜笺", "Uninstall JingJian"), MessageBoxButtons.OKCancel,
+                                        MessageBoxIcon.Warning) != DialogResult.OK)
+                                    return;
+                                if (remove)
+                                    install.Uninstall(skill.Checked);
+                                else if (op == "rollback")
+                                    install.Rollback(skill.Checked);
+                                else
+                                    install.Install(skill.Checked);
+                                string program = Path.Combine(install.App.Target, "镜笺.exe");
+                                string message =
+                                    remove ? L.T("已卸载，工程和用户数据保留。",
+                                                 "Uninstalled. Your projects and data have been kept.")
+                                           : L.T("已完成。可从开始菜单打开镜笺。\n",
+                                                 "Done. Open JingJian from the Start menu.\n") +
+                                                 program +
+                                                 (skill.Checked ? L.T("\n重开 Codex 会话后可试用 $jingjian。",
+                                                                      "\nStart a new Codex session and try $jingjian.")
+                                                                : "") +
+                                                 L.T("\n请确保已安装 WebView2 Runtime 和 FFmpeg。",
+                                                     "\nMake sure WebView2 Runtime and FFmpeg are installed.");
+                                try
+                                {
+                                    Shortcut(program, remove);
+                                }
+                                catch (Exception ex)
+                                {
+                                    message = L.T("文件处理完成。快捷方式未更新。\n",
+                                                  "Files handled. The shortcut could not be updated.\n") +
+                                              ex.Message + "\n" + program;
+                                }
+                                if (!remove && originalLanguage != L.Code)
+                                {
+                                    try
+                                    {
+                                        L.Save(install.Data, L.Code);
+                                    }
+                                    catch (Exception)
+                                    {
+                                        message += L.T("\n请在镜笺内切换语言。", "\nChoose your language in JingJian.");
+                                    }
+                                }
+                                MessageBox.Show(form, message, L.T("镜笺", "JingJian"), MessageBoxButtons.OK,
+                                                MessageBoxIcon.Information);
+                                form.Close();
                             }
                             catch (Exception ex)
                             {
-                                message = "文件处理完成。快捷方式未更新。\n" + ex.Message + "\n" + program;
+                                MessageBox.Show(form, ex.Message, L.T("操作未完成", "Operation incomplete"),
+                                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             }
-                            MessageBox.Show(form, message, "镜笺", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            form.Close();
                         }
-                        catch (Exception ex)
-                        {
-                            MessageBox.Show(form, ex.Message, "操作未完成", MessageBoxButtons.OK,
-                                            MessageBoxIcon.Warning);
-                        }
+                        apply.Click += (s, e) => Run("install");
+                        back.Click += (s, e) => Run("rollback");
+                        uninstall.Click += (s, e) => Run("remove");
+                        form.Controls.AddRange(
+                            new Control[] { title, language, info, skill, detail, apply, back, uninstall });
+                        form.AcceptButton = apply;
+                        if (form.ShowDialog() != DialogResult.Retry)
+                            break;
                     }
-                    apply.Click += (s, e) => Run(apply.Text);
-                    back.Click += (s, e) => Run(back.Text);
-                    uninstall.Click += (s, e) => Run(uninstall.Text);
-                    form.Controls.AddRange(new Control[] { title, info, skill, detail, apply, back, uninstall });
-                    form.AcceptButton = apply;
-                    Application.Run(form);
-                }
             }
             catch (Exception e)
             {
-                MessageBox.Show(e.Message, "镜笺安装", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(e.Message, L.T("镜笺安装", "JingJian setup"), MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning);
             }
         }
     }

@@ -19,6 +19,7 @@
         <div class="welcomeTools">
           <div class="brand"><img src="logo.png" alt="" /><strong>镜笺</strong><span>JINGJIAN</span></div>
           <div class="tools">
+            <button class="flat" id="homeLanguage" data-cmd="language">English</button>
             <button class="flat" data-cmd="folders"><i data-icon="settings"></i>存储设置</button
             ><button class="flat" data-cmd="help"><i data-icon="help-circle"></i>使用说明</button>
           </div>
@@ -28,7 +29,7 @@
             <div class="welcomeArt" aria-hidden="true">
               <svg viewBox="0 0 340 142" id="ribbons" fill="none"></svg>
             </div>
-            <h1>调色与剪辑</h1>
+            <h1>AI 调色工作台</h1>
             <button class="primary" data-cmd="create" id="startNew">
               <i data-icon="plus"></i>新建工程<kbd>Ctrl N</kbd>
             </button>
@@ -45,7 +46,7 @@
             </div>
             <div id="recentList"></div>
             <button class="flat homeDrop" id="homeDrop" data-cmd="importStart">
-              <i data-icon="files"></i><span>拖入视频或音频，新建工程并导入素材箱</span>
+              <i data-icon="files"></i><span>拖入视频、声音和脚本，开始调色</span>
             </button>
           </div>
         </div>
@@ -91,6 +92,7 @@
         >
           <i data-icon="layers-intersect"></i><span>AI 助手</span><b id="assistantBadge" hidden></b>
         </button>
+        <button id="editLanguage" class="flat" data-cmd="language">EN</button>
         <button class="flat ib" data-cmd="folders" title="存储设置"><i data-icon="settings"></i></button>
         <button class="flat ib" data-cmd="help" title="使用说明与快捷键  F1">
           <i data-icon="help-circle"></i>
@@ -104,7 +106,7 @@
           <i data-icon="folder-open"></i>成片目录
         </button>
         <div class="group">
-          <button class="primary needs" data-cmd="video"><i data-icon="file-export"></i>导出视频</button
+          <button class="primary needs" data-cmd="video"><i data-icon="file-export"></i>导出</button
           ><button class="primary ib needs" id="exportMenu" data-cmd="exportMenu" title="导出静帧或 LUT">
             <i data-icon="chevron-down"></i>
           </button>
@@ -374,7 +376,10 @@
     <div id="menu" hidden></div>
     <div id="toast" hidden role="status"></div>
     <div id="dropzone" hidden>
-      <div><i data-icon="files"></i><strong>松开导入素材箱</strong><span>工程文件会在这里打开</span></div>
+      <div>
+        <i data-icon="files"></i><strong>松开导入素材箱</strong
+        ><span>可同时拖入一份脚本，工程文件会在这里打开</span>
+      </div>
     </div>
     <dialog id="modal"><div id="content"></div></dialog>
     <dialog id="busy">
@@ -384,6 +389,8 @@
     </dialog>
     <div id="players"></div>
     <script src="icons.js"></script>
+    <script src="english.js"></script>
+    <script src="language.js"></script>
     <script src="core.js"></script>
     <script src="monitor.js"></script>
     <script src="area.js"></script>

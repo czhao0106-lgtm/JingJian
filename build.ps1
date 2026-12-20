@@ -52,7 +52,7 @@ try {
     & '.\src\native\compile.cmd'
     if ($LASTEXITCODE -ne 0) { throw 'C++ 像素引擎编译失败。' }
 
-    $shared = @('Model','Sequence','Lut','Color','Pixels','Media','Render','Report','Assist','Brief','Plan') |
+    $shared = @('Language','Model','Sequence','Lut','Color','Pixels','Media','Render','Report','ExportFormats','Assist','Brief','Plan') |
         ForEach-Object { "src\$_.cs" }
     $schema = '/resource:skills\jingjian\references\plan-v1.schema.json,jingjian.plan-v1.schema.json'
     & $compiler @common @shared $schema 'src\Cli.cs' /target:exe /out:build\engine\jingjian-cli.exe
@@ -93,10 +93,10 @@ try {
     & $compiler @common @shared @desktop @resources "/out:$exe"
     if ($LASTEXITCODE -ne 0) { throw '桌面程序编译失败。如果程序正在运行，请退出后再试。' }
     if (-not $TestWindow) {
-        & $compiler @common /target:winexe /win32icon:src\assets\jingjian.ico /r:System.Windows.Forms.dll tools\Setup.cs /out:Setup.exe
+        & $compiler @common /target:winexe /win32icon:src\assets\jingjian.ico /r:System.Windows.Forms.dll src\Language.cs tools\Setup.cs /out:Setup.exe
         if ($LASTEXITCODE -ne 0) { throw '安装器编译失败。' }
         if ($TestSetup) {
-            & $compiler @common /target:exe /r:System.Windows.Forms.dll tools\Setup.cs tests\SetupCheck.cs /main:JingJian.Setup.SetupCheck /out:build\SetupCheck.exe
+            & $compiler @common /target:exe /r:System.Windows.Forms.dll src\Language.cs tools\Setup.cs tests\SetupCheck.cs /main:JingJian.Setup.SetupCheck /out:build\SetupCheck.exe
             if ($LASTEXITCODE -ne 0) { throw '安装器测试编译失败。' }
             & '.\build\SetupCheck.exe'
             if ($LASTEXITCODE -ne 0) { throw '安装器测试失败。' }

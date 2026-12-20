@@ -37,12 +37,16 @@ namespace JingJian
                 if (File.Exists(path))
                     return path;
             }
-            throw new Exception("未找到 " + name + "。请将 FFmpeg 加入 PATH，或把 ffmpeg.exe 和 ffprobe.exe 放进 " + tools + "。");
+            throw new Exception(L.T("未找到 ", "Missing ") + name +
+                                L.T("。请将 FFmpeg 加入 PATH，或把 ffmpeg.exe 和 ffprobe.exe 放进 ",
+                                    ". Add FFmpeg to PATH or put ffmpeg.exe and ffprobe.exe in ") +
+                                tools + L.T("。", "."));
         }
         public static string Quote(string s)
         {
             if (s.IndexOfAny(new[] { '"', '\n', '\r', '\0' }) >= 0)
-                throw new ArgumentException("文件名或参数里有无效字符。");
+                throw new ArgumentException(
+                    L.T("文件名或参数里有无效字符。", "Invalid character in a filename or argument."));
             return "\"" + s + "\"";
         }
         public Proc(string tool, IEnumerable<string> args, CancellationToken ct, bool input = false)
@@ -68,7 +72,7 @@ namespace JingJian
                     }
             };
             if (!p.Start())
-                throw new Exception("无法启动视频处理进程。");
+                throw new Exception(L.T("无法启动视频处理进程。", "Unable to start media processing."));
             p.BeginErrorReadLine();
             reg = ct.Register(Stop);
         }
@@ -86,11 +90,13 @@ namespace JingJian
             {
                 string reason = Error;
                 if (reason.Contains("No space left"))
-                    throw new Exception("导出位置空间不足，请更换磁盘。");
+                    throw new Exception(L.T("导出位置空间不足，请更换磁盘。", "Choose a drive with more free space."));
                 if (reason.Contains("Permission denied"))
-                    throw new Exception("无法读写文件，请确认没有被其他程序占用。");
-                throw new Exception("视频处理失败。" +
-                                    (reason.Length > 0 ? "\n" + J.Limit(reason, 1100) : "请检查编码和路径。"));
+                    throw new Exception(L.T("无法读写文件，请确认没有被其他程序占用。",
+                                            "Unable to read or write the file. Check whether it is in use."));
+                throw new Exception(L.T("视频处理失败。", "Media processing failed.") +
+                                    (reason.Length > 0 ? "\n" + J.Limit(reason, 1100)
+                                                       : L.T("请检查编码和路径。", "Check the encoding and path.")));
             }
         }
         public void Stop()
@@ -136,7 +142,8 @@ namespace JingJian
                 {
                     if (i == 0)
                         return false;
-                    throw new EndOfStreamException("素材解码中断，读取到不完整的一帧。");
+                    throw new EndOfStreamException(
+                        L.T("素材解码中断，读取到不完整的一帧。", "Decoding stopped partway through a frame."));
                 }
                 i += n;
             }
@@ -156,9 +163,11 @@ namespace JingJian
         {
             string path = J.LocalPath(input);
             if (!Clip.Supported(path))
-                throw new Exception("请选择视频文件。常用格式包括 MP4、MOV、MXF、MTS 和 MKV。");
+                throw new Exception(L.T("请选择视频文件。常用格式包括 MP4、MOV、MXF、MTS 和 MKV。",
+                                        "Choose a video such as MP4, MOV, MXF, MTS or MKV."));
             if (!File.Exists(path))
-                throw new FileNotFoundException("找不到原片，请重新选择媒体文件。", path);
+                throw new FileNotFoundException(
+                    L.T("找不到原片，请重新选择媒体文件。", "Source missing. Select the media again."), path);
             string json = Proc.Capture("ffprobe",
                                        new[] { "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams",
                                                "-show_format", "-of", "json", path },
@@ -178,10 +187,10 @@ namespace JingJian
             if (v == null)
             {
                 if (audio == null)
-                    throw new Exception("没有找到可以解码的画面或声音。");
+                    throw new Exception(L.T("没有找到可以解码的画面或声音。", "No decodable audio or video found."));
                 double seconds = audio.Num("duration", format.Num("duration"));
                 if (seconds <= 0 || seconds > 86400)
-                    throw new Exception("声音文件时长无效。");
+                    throw new Exception(L.T("声音文件时长无效。", "Invalid audio duration."));
                 return new Clip { path = path,
                                   name = Path.GetFileName(path),
                                   audioOnly = true,
@@ -211,9 +220,9 @@ namespace JingJian
                                audioOffset = audio.Num("start_time") - v.Num("start_time") };
             if (c.rawWidth < 2 || c.rawHeight < 2 || c.rawHeight > 12288 || c.rawWidth > 12288 ||
                 (long)c.rawWidth * c.rawHeight > 56000000)
-                throw new Exception("素材分辨率超出支持范围。");
+                throw new Exception(L.T("素材分辨率超出支持范围。", "Source resolution out of range."));
             if (c.duration <= 0 || c.duration > 86400)
-                throw new Exception("无法读取有效的镜头时长。");
+                throw new Exception(L.T("无法读取有效的镜头时长。", "Unable to determine clip duration."));
             c.bitDepth = (int)v.Num("bits_per_raw_sample");
             if (c.bitDepth <= 0)
             {
@@ -246,11 +255,7 @@ namespace JingJian
             c.height = side ? width : c.rawHeight;
             if (c.width < 2 || c.height < 2 || c.width > 12288 || c.height > 12288 ||
                 c.width * (long)c.height > 56000000)
-                throw new Exception("素材显示尺寸过大。");
-            if (c.transfer == "smpte2084" || c.transfer == "arib-std-b67")
-                c.warning = "检测到 HDR 标记。当前按码值调色，导出 SDR，建议先导入匹配的转换 LUT。";
-            else if (c.primaries == "bt2020")
-                c.warning = "检测到 BT.2020 标记。请核对拍摄色域或手工选择转换 LUT。";
+                throw new Exception(L.T("素材显示尺寸过大。", "Source display size is too large."));
             return c;
         }
         public static double FrameTime(Clip c,
@@ -318,7 +323,8 @@ namespace JingJian
                         return data;
                 }
             }
-            throw new Exception("无法在这个时间点解码，请前移一帧再试。");
+            throw new Exception(
+                L.T("无法在这个时间点解码，请前移一帧再试。", "Cannot decode at this time. Try one frame earlier."));
         }
         public static string Proxy(Clip c, string cache, Action<double, string> progress, CancellationToken ct,
                                    bool force = false)
@@ -382,7 +388,8 @@ namespace JingJian
                         while ((line = pr.p.StandardOutput.ReadLine()) != null)
                             if (line.StartsWith("out_time_us="))
                                 progress?.Invoke(J.Clamp(J.N(line.Substring(12)) / 1e6 / c.duration, 0, 1),
-                                                 fast ? "准备监看画面" : "用 CPU 生成预览");
+                                                 fast ? L.T("准备监看画面", "Preparing viewer")
+                                                      : L.T("用 CPU 生成预览", "Generating a CPU preview"));
                         pr.Check();
                     }
                     return file;
@@ -393,7 +400,7 @@ namespace JingJian
                     J.Clean(file);
                 }
             }
-            throw new Exception("预览转码失败，请检查素材。");
+            throw new Exception(L.T("预览转码失败，请检查素材。", "Preview transcode failed. Check the media."));
         }
         // Importing a bin reads a single still, not a full-length transcode.
         public static string Thumbnail(Clip c, CancellationToken ct, double? time = null, int edge = 248)
@@ -404,12 +411,12 @@ namespace JingJian
             {
                 var args = Input(c, time.HasValue ? Math.Max(0, time.Value - .0001) : Math.Min(.5, c.duration * .1));
                 var size = LimitSize(c, edge);
-                string scale = time.HasValue ? Scale(c, size[0], size[1]) :
-                    "scale=248:140:force_original_aspect_ratio=decrease,pad=248:140:(ow-iw)/2:(oh-ih)/2,setsar=1";
-                args.AddRange(new[] {
-                    "-an", "-map_metadata", "-1", "-vf", scale,
-                    "-frames:v", "1", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"
-                });
+                string scale =
+                    time.HasValue
+                        ? Scale(c, size[0], size[1])
+                        : "scale=248:140:force_original_aspect_ratio=decrease,pad=248:140:(ow-iw)/2:(oh-ih)/2,setsar=1";
+                args.AddRange(new[] { "-an", "-map_metadata", "-1", "-vf", scale, "-frames:v", "1", "-q:v", "4", "-f",
+                                      "image2pipe", "-vcodec", "mjpeg", "pipe:1" });
                 using (var pr = new Proc("ffmpeg", args, ct)) using (var ms = new MemoryStream())
                 {
                     pr.p.StandardOutput.BaseStream.CopyTo(ms);
@@ -472,7 +479,8 @@ namespace JingJian
             int steps = end - start < .3 ? 1 : 5;
             for (int i = 0; i < steps; i++)
             {
-                progress?.Invoke((i + .1) / steps, "分析灰阶与色彩 · " + (i + 1) + " / " + steps);
+                progress?.Invoke((i + .1) / steps, L.T("分析灰阶与色彩 · ", "Analyzing luminance and color · ") +
+                                                       (i + 1) + " / " + steps);
                 var raw = Decode(c, start + (end - start) * (.5 + i) / steps, dim[0], dim[1], ct, false);
                 for (int j = 0; j < raw.Length; j += 3)
                 {
@@ -487,7 +495,8 @@ namespace JingJian
                 }
             }
             if (total < 100)
-                throw new Exception("这些帧接近纯黑或纯白，请换一段有细节的范围。");
+                throw new Exception(L.T("这些帧接近纯黑或纯白，请换一段有细节的范围。",
+                                        "Frames are almost entirely black or white. Select a range with more detail."));
             Func<int[], double, int> q = (arr, p) =>
             {
                 int s = 0;

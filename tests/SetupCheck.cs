@@ -36,6 +36,20 @@ namespace JingJian.Setup
             Directory.CreateDirectory(Path.GetDirectoryName(data));
             File.WriteAllText(data, "original");
             Require(s.Skill.CanManage(out bool checkedByDefault) && !checkedByDefault, "skill is opt-in");
+            L.Load(s.Data);
+            Require(!L.English, "missing preference defaults to Chinese");
+            L.Save(s.Data, "zh");
+            L.Save(s.Data, "en");
+            bool rejected = false;
+            try
+            {
+                L.Save(s.Data, "auto");
+            }
+            catch (ArgumentException)
+            {
+                rejected = true;
+            }
+            Require(rejected && L.English, "only two languages");
             s.Install(false);
             Require(s.App.Owned(s.App.Target) && !File.Exists(guide), "optional skill");
             s.Install(true);
@@ -67,6 +81,9 @@ namespace JingJian.Setup
             Require(blocked && File.ReadAllText(exe) == "1" && File.ReadAllText(guide) == "user edits",
                     "do not overwrite local edits");
             File.WriteAllText(guide, "1");
+            L.English = false;
+            L.Load(s.Data);
+            Require(L.English && L.T("镜笺", "JingJian") == "JingJian", "language survives upgrades and rollback");
             string extra = Path.Combine(s.App.Target, "my.jjp");
             File.WriteAllText(extra, "do not delete");
             blocked = false;
@@ -84,6 +101,11 @@ namespace JingJian.Setup
             Require(!Directory.Exists(s.App.Target) && !Directory.Exists(s.Skill.Target) &&
                         !Directory.Exists(s.App.Previous) && File.ReadAllText(data) == "original",
                     "uninstall keeps data");
+            L.Load(s.Data);
+            Require(L.English, "uninstall preserves preferences");
+            L.Save(s.Data, "zh");
+            L.Load(s.Data);
+            Require(!L.English, "restore Chinese");
             Directory.CreateDirectory(s.Skill.Target);
             File.WriteAllText(guide, "other");
             blocked = false;

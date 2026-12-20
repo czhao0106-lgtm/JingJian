@@ -59,31 +59,32 @@ namespace JingJian
         public void Fix()
         {
             if (points == null || points.Length < 3 || points.Length > 256)
-                throw new Exception("选区轮廓需要 3 至 256 个坐标点。");
+                throw new Exception(L.T("选区轮廓需要 3 至 256 个坐标点。", "A mask needs 3–256 points."));
             foreach (double[] point in points)
             {
                 if (point == null || point.Length != 2)
-                    throw new Exception("选区坐标格式不正确。");
+                    throw new Exception(L.T("选区坐标格式不正确。", "Invalid mask coordinates."));
                 for (int j = 0; j < 2; j++)
                     point[j] = J.Clamp(point[j], -2, 3);
             }
             if (keys == null)
                 keys = new List<RegionKey>();
             if (keys.Count > 4096 || keys.Any(k => k == null))
-                throw new Exception("选区关键帧过多或数据为空。");
+                throw new Exception(L.T("选区关键帧过多或数据为空。", "Too many mask keyframes or missing data."));
             keys.Sort((a, b) => a.time.CompareTo(b.time));
             double previous = -1;
             foreach (var k in keys)
             {
                 if (k.time < 0 || k.time - previous < .0000001 || k.points == null || k.points.Length != points.Length)
-                    throw new Exception("关键帧时间重复或顶点数量与选区不一致。");
+                    throw new Exception(L.T("关键帧时间重复或顶点数量与选区不一致。",
+                                            "Duplicate keyframe times or a mismatch in the number of mask vertices."));
                 previous = k.time;
                 k.feather = J.Clamp(k.feather, 0, 50);
                 k.opacity = J.Clamp(k.opacity, 0, 100);
                 foreach (var p in k.points)
                 {
                     if (p == null || p.Length != 2)
-                        throw new Exception("选区关键帧的坐标不完整。");
+                        throw new Exception(L.T("选区关键帧的坐标不完整。", "Incomplete mask keyframe coordinates."));
                     for (int j = 0; j < 2; j++)
                         p[j] = J.Clamp(p[j], -2, 3);
                 }
@@ -123,7 +124,7 @@ namespace JingJian
         public void Bind(Clip c)
         {
             if (c.audioOnly)
-                throw new Exception("画面轨不能使用纯音频。");
+                throw new Exception(L.T("画面轨不能使用纯音频。", "The video track requires video."));
             source = c.path;
             sourceName = c.name;
             sourceBytes = c.bytes;
@@ -163,7 +164,7 @@ namespace JingJian
         public void Bind(Clip c)
         {
             if (!c.audio)
-                throw new Exception(c.name + " 不包含声音轨。");
+                throw new Exception(c.name + L.T(" 不包含声音轨。", " has no audio track."));
             source = c.path;
             sourceName = c.name;
             sourceBytes = c.bytes;
@@ -204,7 +205,7 @@ namespace JingJian
         public void CheckBlank()
         {
             if (!IsBlank() || format != "jingjian/1" || sounds == null || sounds.Count != 0)
-                throw new Exception("空时间线工程格式不正确。");
+                throw new Exception(L.T("空时间线工程格式不正确。", "Invalid empty timeline."));
             state = state ?? new State();
             active = 0;
             time = 0;
@@ -212,7 +213,7 @@ namespace JingJian
             version = J.Limit(version, 32);
             note = J.Limit(note, 480);
             if (versions == null || history == null || markers == null || luts == null)
-                throw new Exception("工程记录不完整。");
+                throw new Exception(L.T("工程记录不完整。", "Incomplete project record."));
         }
         public List<Part> clips = new List<Part>();
         public List<Sound> sounds = new List<Sound>();
@@ -229,11 +230,12 @@ namespace JingJian
             if (sounds == null)
                 sounds = new List<Sound>();
             if (clips.Count > 200 || sounds.Count > 200)
-                throw new Exception("单个工程最多 200 个视频片段和 200 段独立声音。");
+                throw new Exception(L.T("单个工程最多 200 个视频片段和 200 段独立声音。",
+                                        "A project supports up to 200 video clips and 200 audio clips."));
             if (clips.Count == 0)
                 clips.Add(Part.From(c, state));
             if (active < 0 || active >= clips.Count)
-                throw new Exception("找不到选中的片段。");
+                throw new Exception(L.T("找不到选中的片段。", "Selected clip missing."));
             var part = clips[active];
             part.state = state;
             part.Bind(c);
@@ -241,7 +243,7 @@ namespace JingJian
         public void Select(int index)
         {
             if (index < 0 || index >= clips.Count)
-                throw new Exception("片段序号超出范围。");
+                throw new Exception(L.T("片段序号超出范围。", "Clip index out of range."));
             active = index;
             var a = clips[index];
             state = a.state;
@@ -312,7 +314,8 @@ namespace JingJian
             Clip Find(string path)
             {
                 if (String.IsNullOrWhiteSpace(path) || !table.TryGetValue(path, out var z))
-                    throw new Exception("找不到已打开的素材，请重新关联 " + Path.GetFileName(path));
+                    throw new Exception(L.T("找不到已打开的素材，请重新关联 ", "Source unavailable. Relink ") +
+                                        Path.GetFileName(path));
                 return z;
             }
             if (bin == null)
@@ -332,10 +335,10 @@ namespace JingJian
             foreach (var s in sounds)
                 s.Bind(Find(s.source));
             if (Total > 86400)
-                throw new Exception("工程总长度超出 24 小时。");
+                throw new Exception(L.T("工程总长度超出 24 小时。", "Project duration exceeds 24 hours."));
             if (clips.Select(z => z.id).Distinct().Count() != clips.Count ||
                 sounds.Select(z => z.id).Distinct().Count() != sounds.Count)
-                throw new Exception("片段编号重复。");
+                throw new Exception(L.T("片段编号重复。", "Duplicate clip ID."));
         }
         public Dictionary<string, Clip> ReadClips(CancellationToken ct)
         {
@@ -369,7 +372,10 @@ namespace JingJian
                                                    .Distinct();
         public Step Snapshot(string name)
         {
-            return new Step { name = name, empty = IsBlank(), look = J.Clone(look), manualLook = new List<string>(manualLook),
+            return new Step { name = name,
+                              empty = IsBlank(),
+                              look = J.Clone(look),
+                              manualLook = new List<string>(manualLook),
                               note = note,
                               at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                               time = time,

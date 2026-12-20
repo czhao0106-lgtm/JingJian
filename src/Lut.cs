@@ -23,18 +23,21 @@ namespace JingJian
             if (String.IsNullOrWhiteSpace(id))
                 return null;
             if (!cache.TryGetValue(id, out var lut))
-                throw new Exception("工程缺少所用的 LUT，请重新导入或关闭 LUT。");
+                throw new Exception(L.T("工程缺少所用的 LUT，请重新导入或关闭 LUT。",
+                                        "Project LUT missing. Import it again or disable it."));
             return lut;
         }
         public object Names() => cache.ToDictionary(z => z.Key, z => new { name = z.Value.name, size = z.Value.n });
         public string Add(string path)
         {
             if (!String.Equals(Path.GetExtension(path), ".cube", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("只支持三维 .cube 文件。");
+                throw new Exception(L.T("只支持三维 .cube 文件。", "Only 3D .cube files are supported."));
             if (new FileInfo(path).Length > 100 * 1024 * 1024)
-                throw new Exception("LUT 大于 100 MB，请先转换为 65 或更小的网格。");
+                throw new Exception(L.T("LUT 大于 100 MB，请先转换为 65 或更小的网格。",
+                                        "LUT exceeds 100 MB. Convert to a grid size of 65 or smaller."));
             if (cache.Count >= 32)
-                throw new Exception("本次已打开 32 份 LUT，请保存工程后重新打开。");
+                throw new Exception(L.T("本次已打开 32 份 LUT，请保存工程后重新打开。",
+                                        "32 LUTs loaded. Save and reopen this project."));
             var l = Lut.Parse(path);
             var id = l.Id();
             cache.TryAdd(id, l);
@@ -46,15 +49,15 @@ namespace JingJian
             foreach (string id in p.LutIds())
             {
                 if (!p.luts.TryGetValue(id, out LutRecord entry) || entry == null)
-                    throw new Exception("工程内嵌 LUT 缺失。");
+                    throw new Exception(L.T("工程内嵌 LUT 缺失。", "Embedded LUT missing."));
                 if (entry.size < 2 || entry.size > 128)
-                    throw new Exception("不支持此 LUT 网格。");
+                    throw new Exception(L.T("不支持此 LUT 网格。", "Unsupported LUT grid."));
                 total += (long)entry.size * entry.size * entry.size * 12;
                 if (total > 160L * 1024 * 1024)
-                    throw new Exception("工程里的 LUT 过多。");
+                    throw new Exception(L.T("工程里的 LUT 过多。", "Too many LUTs in project."));
                 var l = Lut.Unpack(entry);
                 if (l.Id() != id)
-                    throw new Exception("工程里的 LUT 数据与标识不符。");
+                    throw new Exception(L.T("工程里的 LUT 数据与标识不符。", "LUT data does not match its ID."));
                 cache.TryAdd(id, l);
             }
             p.luts.Clear();
@@ -73,7 +76,7 @@ namespace JingJian
         {
             double x = J.N(s, double.NaN);
             if (double.IsNaN(x) || Math.Abs(x) > 1e5)
-                throw new Exception("LUT 数字超出范围。");
+                throw new Exception(L.T("LUT 数字超出范围。", "LUT value out of range."));
             return x;
         }
         public static Lut Parse(string file)
@@ -91,11 +94,14 @@ namespace JingJian
                 if (label == "TITLE")
                     continue;
                 if (label == "LUT_1D_SIZE")
-                    throw new Exception("请导入独立的 3D .cube。暂不支持一维曲线和 1D + 3D 组合文件。");
+                    throw new Exception(
+                        L.T("请导入独立的 3D .cube。暂不支持一维曲线和 1D + 3D 组合文件。",
+                            "Import a standalone 3D .cube. 1D curves and combined 1D + 3D files are unsupported."));
                 if (label == "LUT_3D_SIZE" && v.Length >= 2)
                 {
                     if (lut.data != null || !int.TryParse(v[1], out int n) || n < 2 || n > 128)
-                        throw new Exception("只支持 2 到 128 阶的 3D LUT。");
+                        throw new Exception(
+                            L.T("只支持 2 到 128 阶的 3D LUT。", "Supported 3D LUT sizes range from 2 to 128."));
                     lut.n = n;
                     lut.data = new float[3 * n * n * n];
                     continue;
@@ -117,15 +123,15 @@ namespace JingJian
                     continue;
                 }
                 if (v.Length != 3 || lut.data == null || k + 3 > lut.data.Length)
-                    throw new Exception("LUT 行数或网格声明有误。");
+                    throw new Exception(L.T("LUT 行数或网格声明有误。", "Invalid LUT row count or size declaration."));
                 for (int i = 0; i < 3; i++)
                     lut.data[k++] = (float)Scalar(v[i]);
             }
             if (lut.data == null || k != lut.data.Length)
-                throw new Exception("LUT 网格不完整。");
+                throw new Exception(L.T("LUT 网格不完整。", "Incomplete LUT grid."));
             for (int i = 0; i < 3; i++)
                 if (lut.minimum[i] >= lut.maximum[i])
-                    throw new Exception("LUT 输入范围反转。");
+                    throw new Exception(L.T("LUT 输入范围反转。", "Reversed LUT input range."));
             return lut;
         }
         byte[] Bytes()
@@ -171,7 +177,7 @@ namespace JingJian
                     i += k;
                 }
                 if (i != raw.Length || z.ReadByte() != -1)
-                    throw new Exception("内嵌 LUT 损坏。");
+                    throw new Exception(L.T("内嵌 LUT 损坏。", "Corrupt embedded LUT."));
             }
             Buffer.BlockCopy(raw, 0, lut.minimum, 0, 24);
             Buffer.BlockCopy(raw, 24, lut.maximum, 0, 24);
@@ -179,10 +185,10 @@ namespace JingJian
             for (int k = 0; k < 3; k++)
                 if (!(lut.minimum[k] < lut.maximum[k]) || Math.Abs(lut.minimum[k]) > 1e5 ||
                     Math.Abs(lut.maximum[k]) > 1e5)
-                    throw new Exception("LUT 输入数据损坏。");
+                    throw new Exception(L.T("LUT 输入数据损坏。", "Corrupt LUT input."));
             foreach (float f in lut.data)
                 if (float.IsNaN(f) || Math.Abs(f) > 1e5)
-                    throw new Exception("LUT 数据不合法。");
+                    throw new Exception(L.T("LUT 数据不合法。", "Invalid LUT data."));
             return lut;
         }
         double V(int i, double x, double y, double z)

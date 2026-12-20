@@ -49,10 +49,10 @@ namespace JingJian
         public static string LocalPath(string s)
         {
             if (string.IsNullOrWhiteSpace(s) || s.StartsWith(@"\\") || s.StartsWith("//"))
-                throw new Exception("请选择本地磁盘上的文件。");
+                throw new Exception(L.T("请选择本地磁盘上的文件。", "Choose a file on a local drive."));
             var full = Path.GetFullPath(s);
             if (full.StartsWith(@"\\") || full.Substring(2).Contains(":"))
-                throw new Exception("请选择本地文件。");
+                throw new Exception(L.T("请选择本地文件。", "Choose a local file."));
             return full;
         }
         public static bool Same(string a, string b) => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) &&
@@ -64,7 +64,8 @@ namespace JingJian
         public static void Commit(string tmp, string dest)
         {
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
-                throw new Exception("生成的文件为空，请检查剩余空间和写入权限。");
+                throw new Exception(L.T("生成的文件为空，请检查剩余空间和写入权限。",
+                                        "The output is empty. Check free space and write permissions."));
             if (File.Exists(dest))
                 File.Replace(tmp, dest, null, true);
             else
@@ -158,7 +159,20 @@ namespace JingJian
         public bool audio, audioOnly;
         public double duration, fps, audioOffset;
         public long bytes;
-        public string warning = "";
+        // Cache color metadata, never trust the UI language of an earlier session.
+        public string warning
+        {
+            get {
+                if (transfer == "smpte2084" || transfer == "arib-std-b67")
+                    return L.T("检测到 HDR 标记。当前按码值调色，导出 SDR，建议先导入匹配的转换 LUT。",
+                               "HDR metadata detected. Grading uses encoded values and export is SDR. Consider a " +
+                               "matching input LUT.");
+                if (primaries == "bt2020")
+                    return L.T("检测到 BT.2020 标记。请核对拍摄色域或手工选择转换 LUT。",
+                               "BT.2020 metadata detected. Check the capture gamut or select an input LUT.");
+                return "";
+            }
+        }
         public double Last => Math.Max(0, duration - 0.55 / Math.Max(1, fps));
         public static readonly string[] Extensions = { ".mp4",  ".mov",  ".m4v",  ".mkv",  ".avi",  ".mts",
                                                        ".m2ts", ".webm", ".mxf",  ".ts",   ".mpg",  ".mpeg",
@@ -199,11 +213,12 @@ namespace JingJian
             }
             if (hsl == null || hsl.Length != 8 || wheels == null || wheels.Length != 3 || curves == null ||
                 curves.Length != 4)
-                throw new Exception("调色参数不完整，请检查工程里的曲线和色轮。");
+                throw new Exception(L.T("调色参数不完整，请检查工程里的曲线和色轮。",
+                                        "Incomplete color settings. Check the project curves and wheels."));
             foreach (var z in hsl.Concat(wheels))
             {
                 if (z == null || z.Length != 3)
-                    throw new Exception("色相或色轮参数缺失。");
+                    throw new Exception(L.T("色相或色轮参数缺失。", "Missing hue or wheel parameters."));
                 for (int i = 0; i < 3; i++)
                     z[i] = J.Clamp(z[i], -100, 100);
             }
@@ -211,17 +226,18 @@ namespace JingJian
             {
                 var points = curves[c];
                 if (points == null || points.Length < 2 || points.Length > 32)
-                    throw new Exception("每条曲线需要 2 至 32 个点。");
+                    throw new Exception(L.T("每条曲线需要 2 至 32 个点。", "Each curve needs 2–32 points."));
                 double prev = -1;
                 for (int i = 0; i < points.Length; i++)
                 {
                     var p = points[i];
                     if (p == null || p.Length != 2)
-                        throw new Exception("曲线需要一对坐标。");
+                        throw new Exception(L.T("曲线需要一对坐标。", "Each curve point requires two coordinates."));
                     p[0] = i == 0 ? 0 : i == points.Length - 1 ? 1 : J.Clamp(p[0], 0, 1);
                     p[1] = J.Clamp(p[1], 0, 1);
                     if (p[0] - prev < 0.0001)
-                        throw new Exception("曲线控制点过近或顺序错误。");
+                        throw new Exception(
+                            L.T("曲线控制点过近或顺序错误。", "Curve points are too close together or out of order."));
                     prev = p[0];
                 }
             }
@@ -320,7 +336,7 @@ namespace JingJian
             if (regions == null)
                 regions = new List<Region>();
             if (regions.Count > 6)
-                throw new Exception("每个片段最多同时使用 6 个独立选区。");
+                throw new Exception(L.T("每个片段最多同时使用 6 个独立选区。", "Use up to 6 masks per clip."));
             foreach (var r in regions)
                 r.Fix();
         }
@@ -377,7 +393,8 @@ namespace JingJian
         public Dictionary<string, LutRecord> luts = new Dictionary<string, LutRecord>();
         public static Project New(Clip c)
         {
-            var p = new Project { projectId = Guid.NewGuid().ToString("N"), title = Path.GetFileNameWithoutExtension(c.name),
+            var p = new Project { projectId = Guid.NewGuid().ToString("N"),
+                                  title = Path.GetFileNameWithoutExtension(c.name),
                                   time = Math.Min(c.Last, c.duration * .33) };
             p.Fix(c);
             return p;
@@ -385,7 +402,8 @@ namespace JingJian
         public void Fix(Clip c)
         {
             if (format != "jingjian/1")
-                throw new Exception("工程格式不正确或版本过新。");
+                throw new Exception(
+                    L.T("工程格式不正确或版本过新。", "Invalid project format or newer project version."));
             blank = false;
             source = c.path;
             sourceName = c.name;
@@ -400,11 +418,11 @@ namespace JingJian
             look?.Fix();
             if (versions == null || history == null || markers == null || versions.Count > 120 || history.Count > 300 ||
                 markers.Count > 500)
-                throw new Exception("工程记录数量超出限制。");
+                throw new Exception(L.T("工程记录数量超出限制。", "Too many project records."));
             foreach (var v in versions.Concat(history))
             {
                 if (v == null)
-                    throw new Exception("工程里有空版本。");
+                    throw new Exception(L.T("工程里有空版本。", "Empty version in project."));
                 v.Fix(c);
             }
             foreach (var m in markers)
@@ -420,19 +438,20 @@ namespace JingJian
             string path = J.LocalPath(file);
             if (!path.EndsWith(".jjp", StringComparison.OrdinalIgnoreCase) &&
                 !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("请选择 .jjp 或 .json 工程。");
+                throw new Exception(L.T("请选择 .jjp 或 .json 工程。", "Choose a .jjp or .json project."));
             if (new FileInfo(path).Length > 96L * 1024 * 1024)
-                throw new Exception("工程过大，请检查工程内容。");
+                throw new Exception(L.T("工程过大，请检查工程内容。", "Project too large. Check the file contents."));
             var p = J.Read<Project>(File.ReadAllText(path, Encoding.UTF8));
             if (p == null || p.format != "jingjian/1" || (!p.IsBlank() && string.IsNullOrWhiteSpace(p.source)))
-                throw new Exception("无法识别镜笺工程，请检查格式和素材路径。");
+                throw new Exception(L.T("无法识别镜笺工程，请检查格式和素材路径。",
+                                        "Unable to read this JingJian project. Check the format and source paths."));
             int limit = Math.Min(10, Math.Max(5, p.versionLimit));
             p.trimmedOnLoad = (p.versions?.Count ?? 0) >= limit || (p.history?.Count ?? 0) > limit;
             p.NormalizeVersions();
             p.MapPaths(src =>
                        {
                            if (string.IsNullOrWhiteSpace(src))
-                               throw new Exception("素材引用不能为空。");
+                               throw new Exception(L.T("素材引用不能为空。", "A media reference is empty."));
                            if (!Path.IsPathRooted(src))
                                src = Path.Combine(Path.GetDirectoryName(path), src);
                            return J.LocalPath(src);
@@ -447,7 +466,7 @@ namespace JingJian
             else
                 Fix(c);
             if (c != null && J.Same(path, c.path))
-                throw new Exception("工程不能覆盖原片。");
+                throw new Exception(L.T("工程不能覆盖原片。", "A project cannot overwrite a source file."));
             EnsureIds();
             CheckLimits();
             // Only paths change during serialization. Do not round-trip the entire undo history.
@@ -465,7 +484,9 @@ namespace JingJian
             if (body.Length < 512 * 1024)
                 body = J.Pretty(body);
             if (J.Utf8.GetByteCount(body) > 96L * 1024 * 1024)
-                throw new Exception("工程已超过 96 MiB。请减少历史版本、关键帧或内嵌 LUT 后另存。");
+                throw new Exception(L.T(
+                    "工程已超过 96 MiB。请减少历史版本、关键帧或内嵌 LUT 后另存。",
+                    "Project exceeds 96 MiB. Reduce history, keyframes or embedded LUTs, then save as a new file."));
             J.WriteAtomic(path, body);
         }
     }

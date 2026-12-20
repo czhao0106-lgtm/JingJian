@@ -63,9 +63,9 @@ function player(source) {
         return
       pause()
       if (data.failed)
-        return fail(Error('无法播放当前代理文件。请确认本机安装了 H.264 视频解码组件。原片仍然保留。'))
+        return fail(Error(tx('无法播放当前代理文件。请确认本机安装了 H.264 视频解码组件。原片仍然保留。')))
       data.failed = true
-      const url = await busy('正在转换为兼容预览', () => rpc('previewFix', { path: source }))
+      const url = await busy(tx('正在转换为兼容预览'), () => rpc('previewFix', { path: source }))
       if (url) {
         data.url = url
         syncMedia(true)
@@ -112,7 +112,7 @@ function playNode(n) {
     if (e.name === 'AbortError' || token !== playToken || !playing) return
     if (n === video) pause()
     if (!playWarning) {
-      toast('预览播放中断，请重新播放或检查素材')
+      toast(tx('预览播放中断，请重新播放或检查素材'))
       playWarning = true
     }
   })
@@ -171,7 +171,7 @@ function syncMedia(force = false) {
     if (monitorFailed.has(item().source)) {
       pause()
       el('monitorWait').hidden = true
-      toast('监看文件不可用', '重试', () => {
+      toast(tx('监看文件不可用'), tx('重试'), () => {
         monitorFailed.delete(item().source)
         syncMedia(true)
       })
@@ -207,7 +207,7 @@ let reviewClip = null
 function paintReview() {
   for (const node of document.querySelectorAll('[data-reviewclip]')) {
     const on = reviewClip && Number(node.dataset.reviewclip) === reviewClip.i
-    node.innerHTML = icon(on ? 'player-pause' : 'player-play') + (on ? '停止' : '回看')
+    node.innerHTML = icon(on ? 'player-pause' : 'player-play') + (on ? tx('停止') : tx('回看'))
   }
 }
 function finishMarker() {
@@ -370,19 +370,27 @@ function updateControls() {
   if (!P) return
   el('sourceName').textContent = c.name
   el('sourceInfo').textContent = `${c.width}×${c.height}  ·  ${rnd(c.fps, 2)}p`
-  el('sourceWarning').hidden = !c.warning
-  el('sourceWarning').textContent = c.warning
+  // A monitor can complete in a different language from the active view.
+  const warning = ['smpte2084', 'arib-std-b67'].includes(c.transfer)
+    ? tx('检测到 HDR 标记。当前按码值调色，导出 SDR，建议先导入匹配的转换 LUT。')
+    : c.primaries === 'bt2020'
+      ? tx('检测到 BT.2020 标记。请核对拍摄色域或手工选择转换 LUT。')
+      : c.warning || ''
+  el('sourceWarning').hidden = !warning
+  el('sourceWarning').textContent = warning
   el('sourceLabel').title =
     `${c.name}   ${c.width} × ${c.height}   ${rnd(c.fps, 3)} fps   ${c.bitDepth} bit   ${c.codec}`
   el('rate').textContent = num(edit().speed, 2) + '×'
   const d = $('[data-cmd="detach"]')
   d.disabled = !c.audio || !!sound()
-  d.title = item().linked ? '将原声复制到独立音轨，同时停用视频原声' : '重新启用视频原声，独立音轨会保留'
-  el('detachText').textContent = item().linked ? '分离原声' : '启用原声'
+  d.title = item().linked
+    ? tx('将原声复制到独立音轨，同时停用视频原声')
+    : tx('重新启用视频原声，独立音轨会保留')
+  el('detachText').textContent = item().linked ? tx('分离原声') : tx('启用原声')
   $('[data-cmd="remove"]').disabled = false
   const label = sound()
-    ? `声音  ${activeSound + 1}  ·  ${sound().sourceName}    ${tc(sound().at)} → ${tc(sound().at + dur(sound()))}`
-    : `片段  ${P.active + 1} / ${P.clips.length}     ${tc(edit().start)} → ${tc(edit().end)}      ${num(edit().speed, 2)}×`
+    ? tx`声音  ${activeSound + 1}  ·  ${sound().sourceName}    ${tc(sound().at)} → ${tc(sound().at + dur(sound()))}`
+    : tx`片段  ${P.active + 1} / ${P.clips.length}     ${tc(edit().start)} → ${tc(edit().end)}      ${num(edit().speed, 2)}×`
   el('selection').textContent = label
   updateCursor()
 }

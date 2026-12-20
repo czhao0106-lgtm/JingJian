@@ -201,3 +201,36 @@ dialog.reviewPlan {
     padding: 0 9px;
   }
 }
+
+.scriptTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.scriptTop button {
+  color: var(--accent);
+  font-size: 12px;
+}
+.scriptHint {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -4px 0 10px;
+}
+
+/* The editor keeps a language toggle in both layouts. */
+#editLanguage {
+  min-width: 38px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-weight: 600;
+}
+:lang(en) .welcomeTools .brand span {
+  display: none;
+}
+html[lang='en'] .welcomeActions h1 {
+  font-size: clamp(22px, 2vw, 30px);
+  letter-spacing: 0;
+}
+html[lang='en'] .control {
+  grid-template-columns: 92px minmax(25px, 1fr) 72px;
+}

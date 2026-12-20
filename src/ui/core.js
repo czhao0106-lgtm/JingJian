@@ -71,7 +71,7 @@ host.addEventListener('message', (e) => {
     const p = waiting.get(m.id)
     waiting.delete(m.id)
     if (m.error) p.reject(new Error(m.error))
-    else if (m.cancelled) p.reject(Object.assign(new Error('已取消'), { cancelled: true }))
+    else if (m.cancelled) p.reject(Object.assign(new Error(tx('已取消')), { cancelled: true }))
     else p.resolve(m.result)
     return
   }
@@ -84,7 +84,8 @@ host.addEventListener('message', (e) => {
       fire('closeCancelled')
       fail(e)
     })
-  } else if (m.evt === 'external') toast('磁盘上的工程有新版本', '重新读取', () => loadMedia('reload'), 9000)
+  } else if (m.evt === 'external')
+    toast(tx('磁盘上的工程有新版本'), tx('重新读取'), () => loadMedia('reload'), 9000)
   else if (m.error) fail(new Error(m.error))
 })
 async function busy(title, fn, cancellable = true) {
@@ -92,7 +93,7 @@ async function busy(title, fn, cancellable = true) {
   busyCount++
   el('busyTitle').textContent = title
   el('percent').textContent = ''
-  el('busyLabel').textContent = '准备中'
+  el('busyLabel').textContent = tx('准备中')
   $('#progress div').style.transform = 'scaleX(.02)'
   el('cancelJob').hidden = !cancellable
   busyTimer = setTimeout(() => {
@@ -112,7 +113,7 @@ el('busy').addEventListener('cancel', (e) => {
 })
 el('cancelJob').onclick = () => {
   fire('cancel')
-  el('busyLabel').textContent = '正在取消'
+  el('busyLabel').textContent = tx('正在取消')
 }
 function toast(text, label = '', fn = null, ms = 3200) {
   const target = el('toast')
@@ -136,9 +137,9 @@ function fail(e) {
     return
   }
   dialog(
-    '这一步没有完成',
+    tx('这一步没有完成'),
     `<div class="message selectable">${esc(message)}</div>`,
-    [{ text: '知道了', value: true, primary: true }],
+    [{ text: tx('知道了'), value: true, primary: true }],
     'small'
   )
 }
@@ -159,7 +160,7 @@ function dismiss(value = null) {
 function dialog(
   title,
   body,
-  actions = [{ text: '取消' }, { text: '确定', value: true, primary: true }],
+  actions = [{ text: tx('取消') }, { text: tx('确定'), value: true, primary: true }],
   cls = '',
   onOpen = null
 ) {
@@ -168,7 +169,7 @@ function dialog(
   const modal = el('modal')
   modal.className = cls
   el('content').innerHTML =
-    `<div class="dialogTop"><h2>${esc(title)}</h2><button class="flat ib" id="dismiss" title="关闭">${icon('x')}</button></div><div class="dialogBody">${body}<div class="errorBox"></div></div><div class="dialogBottom">${actions.map((a, i) => `<button data-act="${i}" class="${a.primary ? 'primary' : a.danger ? 'danger' : 'subtle'}">${esc(a.text)}</button>`).join('')}</div>`
+    tx`<div class="dialogTop"><h2>${esc(title)}</h2><button class="flat ib" id="dismiss" title="关闭">${icon('x')}</button></div><div class="dialogBody">${body}<div class="errorBox"></div></div><div class="dialogBottom">${actions.map((a, i) => `<button data-act="${i}" class="${a.primary ? 'primary' : a.danger ? 'danger' : 'subtle'}">${esc(a.text)}</button>`).join('')}</div>`
   el('dismiss').onclick = () => dismiss()
   $$('[data-act]').forEach(
     (b) =>
@@ -199,18 +200,18 @@ el('modal').addEventListener('keydown', (e) => {
     $('#content .dialogBottom button.primary')?.click()
   }
 })
-const ask = (title, msg, go = '确认') =>
+const ask = (title, msg, go = tx('确认')) =>
   dialog(
     title,
     `<div class="message">${esc(msg)}</div>`,
-    [{ text: '取消' }, { text: go, value: true, primary: true }],
+    [{ text: tx('取消') }, { text: go, value: true, primary: true }],
     'small'
   )
 const promptText = (title, label, value = '', multiline = false, max = 100) =>
   dialog(
     title,
     `<label class="field">${esc(label)}${multiline ? `<textarea id="answer" rows="4" maxlength="${max}">${esc(value)}</textarea>` : `<input id="answer" type="text" value="${esc(value)}" maxlength="${max}">`}</label>`,
-    [{ text: '取消' }, { text: '确定', primary: true, get: () => el('answer').value.trim() }],
+    [{ text: tx('取消') }, { text: tx('确定'), primary: true, get: () => el('answer').value.trim() }],
     'small'
   )
 let menuActions = []
@@ -555,23 +556,32 @@ function scheduleDraft() {
         if (!saved) return
         if (serial === draftSerial && dirty)
           el('statusLabel').textContent =
-            '草稿已保存  ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+            tx('草稿已保存  ') + new Date().toLocaleTimeString('zh-CN', { hour12: false })
       } catch (e) {
         if (serial === draftSerial)
-          toast('草稿保存失败 · ' + (e.message || '请检查存储位置'), '存储设置', storageDialog, 7000)
+          toast(
+            tx('草稿保存失败 · ') + (e.message || tx('请检查存储位置')),
+            tx('存储设置'),
+            storageDialog,
+            7000
+          )
       }
     },
     P && P.clips.length > 80 ? 2400 : 1200
   )
 }
 function updateTitle() {
-  el('projectName').textContent = currentDoc()?.title || '未命名工程'
+  el('projectName').textContent = currentDoc()?.title || tx('未命名工程')
   el('projectVersion').textContent = currentDoc()?.version || ''
   el('dirty').hidden = !dirty
   el('undo').disabled = !undos.length
   el('redo').disabled = !redos.length
-  el('projectLabel').title = (projectFile || '点击修改工程名与版本') + (dirty ? '  ·  有改动' : '')
-  el('statusLabel').textContent = dirty ? '有未保存的修改' : projectFile ? '工程已保存' : '本地编辑'
+  el('projectLabel').title = (projectFile || tx('点击修改工程名与版本')) + (dirty ? tx('  ·  有改动') : '')
+  el('statusLabel').textContent = dirty
+    ? tx('有未保存的修改')
+    : projectFile
+      ? tx('工程已保存')
+      : tx('本地编辑')
 }
 function refresh(keepScroll = true) {
   if (!P) return

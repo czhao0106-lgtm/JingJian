@@ -40,7 +40,7 @@ namespace JingJian
                 return null;
             }
             ignoredStage = null;
-            return new { stamp, stage = J.Limit(plan.Str("stage", "助手草稿"), 48),
+            return new { stamp, stage = J.Limit(plan.Str("stage", L.T("助手草稿", "Assistant draft")), 48),
                          progress = (int)J.Clamp(plan.Num("progress", 100), 0, 100) };
         }
         string ReadProposal(Dict q)
@@ -48,15 +48,17 @@ namespace JingJian
             if (q.Str("stamp").Length > 0)
             {
                 if (projectFile == null)
-                    throw new Exception("请重新打开对应工程。");
+                    throw new Exception(L.T("请重新打开对应工程。", "Reopen the corresponding project."));
                 string path = Plan.Sidecar(projectFile);
                 var f = new FileInfo(path);
                 if (!f.Exists || (f.Attributes & FileAttributes.ReparsePoint) != 0 ||
                     q.Str("stamp") != f.LastWriteTimeUtc.Ticks + "-" + f.Length)
-                    throw new Exception("阶段已经更新，请查看最新进度。");
+                    throw new Exception(
+                        L.T("阶段已经更新，请查看最新进度。", "A newer stage is available. Check its progress."));
                 return Plan.Read(path);
             }
-            using (var d = new OpenFileDialog { Title = "打开助手返回的方案", Filter = "镜笺助手方案|*.json",
+            using (var d = new OpenFileDialog { Title = L.T("打开助手返回的方案", "Open assistant plan"),
+                                                Filter = L.T("镜笺助手方案|*.json", "JingJian plan|*.json"),
                                                 CheckFileExists = true,
                                                 RestoreDirectory = true }) return d.ShowDialog(this) == DialogResult.OK
                 ? Plan.Read(d.FileName)
@@ -81,8 +83,10 @@ namespace JingJian
             var tab = Table();
             string dest;
             using (var d =
-                       new SaveFileDialog { Title = "保存本地交接包", FileName = "镜笺-交接.zip", AddExtension = true,
-                                            Filter = "交接包|*.zip", DefaultExt = ".zip", RestoreDirectory = true,
+                       new SaveFileDialog { Title = L.T("保存本地交接包", "Save local handoff"),
+                                            FileName = L.T("镜笺-交接.zip", "JingJian-handoff.zip"),
+                                            AddExtension = true, Filter = L.T("交接包|*.zip", "Handoff package|*.zip"),
+                                            DefaultExt = ".zip", RestoreDirectory = true,
                                             InitialDirectory = Storage.Check(storage.output), OverwritePrompt = true })
             {
                 if (d.ShowDialog(this) != DialogResult.OK)
@@ -112,10 +116,10 @@ namespace JingJian
             old.Cancel();
             old.Dispose();
         }
-        async Task<Asset> MonitorFile(string path)
+        async Task<object> MonitorFile(string path, bool posterOnly = false)
         {
             if (String.IsNullOrWhiteSpace(path) || !assets.ContainsKey(path))
-                throw new Exception("无法准备未导入的素材。");
+                throw new Exception(L.T("无法准备未导入的素材。", "Import media before preparing a preview."));
             using (var source = CancellationTokenSource.CreateLinkedTokenSource(life.Token, monitorLife.Token))
             {
                 var ct = source.Token;
@@ -125,7 +129,16 @@ namespace JingJian
                     ct.ThrowIfCancellationRequested();
                     var a = assets[path];
                     if (a.meta.bytes != new FileInfo(path).Length || a.stamp != File.GetLastWriteTimeUtc(path).Ticks)
-                        throw new Exception("原素材已变化，请重新打开工程。");
+                        throw new Exception(
+                            L.T("原素材已变化，请重新打开工程。", "The source changed. Reopen the project."));
+                    if (posterOnly)
+                    {
+                        string strip = await Task.Run(() => ScreenBank.Poster(dataRoot, a.meta, ct), ct);
+                        ct.ThrowIfCancellationRequested();
+                        if (a.url == null && strip.Length != 0)
+                            a.timeline = new { strip, count = 1, wave = new int[0] };
+                        return strip;
+                    }
                     return await Prepare(path, 0, 1, ct, false, true);
                 }
                 finally

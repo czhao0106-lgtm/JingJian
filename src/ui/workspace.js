@@ -18,10 +18,10 @@ function renderHome() {
         .map((path, i) => {
           const name = prettyFile(path),
             dir = path.slice(0, -name.length)
-          return `<div class="recentRow"><button class="flat recentOpen" data-recent="${i}" title="${esc(path)}">${icon('movie')}<span><b>${esc(name.replace(/\.jjp$/i, ''))}</b><small>${esc(dir)}</small></span></button><button class="flat ib" title="从最近列表移除，不删除文件" data-forget="${i}">${icon('x')}</button></div>`
+          return tx`<div class="recentRow"><button class="flat recentOpen" data-recent="${i}" title="${esc(path)}">${icon('movie')}<span><b>${esc(name.replace(/\.jjp$/i, ''))}</b><small>${esc(dir)}</small></span></button><button class="flat ib" title="从最近列表移除，不删除文件" data-forget="${i}">${icon('x')}</button></div>`
         })
         .join('')
-    : `<div class="noRecents">${icon('history')}<b>还没有最近工程</b><span>新建或打开的工程会列在这里</span></div>`
+    : tx`<div class="noRecents">${icon('history')}<b>还没有最近工程</b><span>新建或打开的工程会列在这里</span></div>`
 }
 el('recentList').addEventListener('click', (e) =>
   guarded(async () => {
@@ -66,8 +66,8 @@ async function createDocument() {
   el('srcVideo').pause()
   if (!(await confirmReplace())) return false
   let prefs = await rpc('folders')
-  const hint = '未命名工程 ' + stamp().replaceAll('-', '').replaceAll(':', '').slice(0, 15)
-  const options = `<div class="projectCreate"><label class="field">工程名称<input id="createName" type="text" maxlength="80" value="${hint}" spellcheck="false"></label>
+  const hint = tx('未命名工程 ') + stamp().replaceAll('-', '').replaceAll(':', '').slice(0, 15)
+  const options = tx`<div class="projectCreate"><label class="field">工程名称<input id="createName" type="text" maxlength="80" value="${hint}" spellcheck="false"></label>
  <div class="field"><label for="createPath">工程存放位置</label><div class="chooseProjectPath"><input type="text" id="createPath" spellcheck="false" value="${esc(prefs.folders.projects)}"><button class="subtle ib" id="pickCreate" title="选择工程文件夹">${icon('folder-open')}</button></div></div>
  <div class="two"><label class="field">画幅与尺寸<select id="createSize"><option value="source">跟随首段素材</option>
  <optgroup label="固定尺寸"><option value="custom:1920:1080">1920 × 1080</option><option value="custom:1080:1920">1080 × 1920</option><option value="custom:3840:2160">3840 × 2160</option><option value="custom:2160:3840">2160 × 3840</option></optgroup>
@@ -75,17 +75,17 @@ async function createDocument() {
  <label class="field">默认导出帧率<select id="createFps"><option value="source">跟随首段素材</option>${[24, 25, 30, 50, 60].map((v) => `<option value="${v}">${v} fps</option>`).join('')}</select></label></div>
  <div class="newSummary">${icon('device-floppy')}<span id="newFileName"></span></div></div>`
   const data = await dialog(
-    '新建工程',
+    tx('新建工程'),
     options,
     [
-      { text: '取消' },
+      { text: tx('取消') },
       {
-        text: '创建工程',
+        text: tx('创建工程'),
         primary: true,
         get: async () => {
           const name = el('createName').value.trim(),
             folder = el('createPath').value.trim()
-          if (!name || !folder) throw Error('请填写工程名称和存放目录。')
+          if (!name || !folder) throw Error(tx('请填写工程名称和存放目录。'))
           const btn = $('#content .dialogBottom .primary')
           if (btn.disabled) return false
           btn.disabled = true
@@ -105,7 +105,7 @@ async function createDocument() {
     'medium',
     () => {
       function filename() {
-        el('newFileName').textContent = (el('createName').value.trim() || '工程') + '.jjp'
+        el('newFileName').textContent = (el('createName').value.trim() || tx('工程')) + '.jjp'
       }
       el('createName').oninput = filename
       filename()
@@ -152,11 +152,11 @@ function setBlank(empty) {
   $('[data-cmd="save"]').disabled = false
   el('projectLabel').disabled = false
   if (empty) {
-    el('sourceName').textContent = '监看'
+    el('sourceName').textContent = tx('监看')
     el('sourceInfo').textContent = ''
     el('sourceWarning').hidden = true
     el('drawHint').hidden = true
-    el('selection').textContent = '时间线为空'
+    el('selection').textContent = tx('时间线为空')
     el('rate').textContent = '1×'
     el('keyMarks').replaceChildren()
     el('markers').replaceChildren()
@@ -178,9 +178,9 @@ async function emptyTimeline() {
   if (
     P.sounds.length &&
     !(await ask(
-      '清空时间线',
-      '最后一个视频片段和独立声音将从时间线移除，所有原文件都保留在素材箱。可用 Ctrl+Z 撤销。',
-      '移除'
+      tx('清空时间线'),
+      tx('最后一个视频片段和独立声音将从时间线移除，所有原文件都保留在素材箱。可用 Ctrl+Z 撤销。'),
+      tx('移除')
     ))
   )
     return

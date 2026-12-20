@@ -15,7 +15,76 @@ function posterURL(a) {
   }
   return a.posterURL
 }
+// Large bins get poster frames as cards approach the viewport. A single background
+// request shares the two native monitor slots. A fast scroll drops stale requests.
+const posterQueue = new Set()
+let posterTimer = 0,
+  posterRunning = false
+const posterObserver = new IntersectionObserver(
+  (events) => {
+    for (const { target, isIntersecting } of events) {
+      if (isIntersecting && target.isConnected) posterQueue.add(target)
+      else posterQueue.delete(target)
+    }
+    schedulePoster()
+  },
+  { root: el('binGrid'), rootMargin: '125px 0px' }
+)
+function clearPosterQueue() {
+  posterObserver.disconnect()
+  posterObserver.takeRecords()
+  posterQueue.clear()
+  clearTimeout(posterTimer)
+  posterTimer = 0
+}
+function watchLibraryPosters(items) {
+  clearPosterQueue()
+  if (!items.some((a) => asset(a.source)?.timeline?.lazyPoster)) return
+  for (const card of $$('#binGrid .binCard')) {
+    const entry = asset(items[+card.dataset.binx]?.source)
+    if (entry?.timeline?.lazyPoster && !entry.url) posterObserver.observe(card)
+  }
+}
+function schedulePoster(delay = 65) {
+  if (posterQueue.size && !posterRunning && !posterTimer) posterTimer = setTimeout(loadNextPoster, delay)
+}
+async function loadNextPoster() {
+  posterTimer = 0
+  if (busyCount || playing || pendingMonitors.size) return schedulePoster(260)
+  const card = posterQueue.values().next().value
+  if (!card) return
+  posterQueue.delete(card)
+  posterObserver.unobserve(card)
+  const index = +card.dataset.binx
+  const path = library()[index]?.source
+  const entry = asset(path)
+  if (!card.isConnected || !entry?.timeline?.lazyPoster || entry.url) return schedulePoster(1)
+  posterRunning = true
+  try {
+    const strip = await rpc('poster', { path })
+    if (asset(path) !== entry || entry.url || typeof strip !== 'string') return
+    entry.timeline.lazyPoster = false
+    if (!strip) return
+    entry.timeline.strip = strip
+    entry.timeline.count = 1
+    // A filter, language change or monitor completion may have rebuilt the list.
+    if (library()[index]?.source !== path) return
+    const iconNode = $(`#binGrid .binCard[data-binx="${index}"] .thumb > .ico`)
+    if (!iconNode) return
+    const image = document.createElement('i')
+    image.className = 'poster'
+    image.style.backgroundImage = `url("${posterURL(entry)}")`
+    image.style.backgroundSize = '100% 100%'
+    iconNode.replaceWith(image)
+  } catch {
+    // A missing poster is cosmetic. Leave the fallback icon and allow direct playback.
+  } finally {
+    posterRunning = false
+    schedulePoster(8)
+  }
+}
 function clearMediaCache() {
+  clearPosterQueue()
   monitorGeneration++
   pendingMonitors.clear()
   monitorFailed.clear()
@@ -47,7 +116,7 @@ function assertCapacity(incoming) {
   for (const a of incoming) paths.add(a.meta.path.toLowerCase())
   if (paths.size > 500)
     throw Error(
-      `本次导入未加入工程。还可添加 ${Math.max(0, 500 - count)} 个不同素材，含历史和版本最多 500 个。`
+      tx`本次导入未加入工程。还可添加 ${Math.max(0, 500 - count)} 个不同素材，含历史和版本最多 500 个。`
     )
 }
 function usageState() {
@@ -131,14 +200,14 @@ function cancelMonitors() {
   fire('cancelMonitor')
   pause()
   el('monitorWait').hidden = true
-  toast('已停止准备预览。点播放可重试。')
+  toast(tx('已停止准备预览。点播放可重试。'))
 }
 function monitorFor(path, visible = false) {
   const previous = asset(path)
   if (!previous || previous.url || monitorFailed.has(path)) return
   if (visible) {
     el('monitorWait').hidden = false
-    el('monitorLabel').textContent = '正在准备预览 · ' + previous.meta.name
+    el('monitorLabel').textContent = tx('正在准备预览 · ') + previous.meta.name
   }
   if (pendingMonitors.has(path)) return pendingMonitors.get(path)
   // Only start the current, adjacent or audible media. Re-evaluate after each job.
@@ -167,8 +236,8 @@ function monitorFor(path, visible = false) {
       if (P && (item().source === path || P.sounds.some((s) => s.source === path))) {
         if (item().source === path) pause()
         toast(
-          '预览未完成 · ' + e.message,
-          '重试',
+          tx('预览未完成 · ') + e.message,
+          tx('重试'),
           () => {
             monitorFailed.delete(path)
             syncMedia(true)

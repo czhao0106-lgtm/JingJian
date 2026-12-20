@@ -14,8 +14,8 @@ using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Dict = System.Collections.Generic.Dictionary<string, object>;
 
-[assembly:AssemblyTitle("镜笺 · 调色与剪辑")]
-[assembly:AssemblyDescription("可复现的本地调色、自由选区和剪辑工作台")]
+[assembly:AssemblyTitle("镜笺 · JingJian")]
+[assembly:AssemblyDescription("AI 调色与可编辑工程 · AI-assisted color grading")]
 [assembly:AssemblyProduct("镜笺")]
 [assembly:AssemblyVersion("2.1.0.0")]
 namespace JingJian
@@ -37,7 +37,8 @@ namespace JingJian
             if (!String.IsNullOrWhiteSpace(pref) && Path.IsPathRooted(pref))
                 return J.LocalPath(pref);
             if (File.Exists(Path.Combine(folder, "installed.flag")))
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JingJian");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                    "JingJian");
             string local = Path.Combine(folder, "JingJianData");
             if (Directory.Exists(local))
                 return local;
@@ -56,7 +57,8 @@ namespace JingJian
             }
             catch (UnauthorizedAccessException)
             {
-                using (var choose = new FolderBrowserDialog { Description = "选择存放镜笺数据的工作目录",
+                using (var choose = new FolderBrowserDialog { Description = L.T("选择存放镜笺数据的工作目录",
+                                                                                "Choose a folder for JingJian data"),
                                                               ShowNewFolderButton = true })
                 {
                     if (choose.ShowDialog() != DialogResult.OK)
@@ -77,11 +79,13 @@ namespace JingJian
             string stable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "jingjian-cli.exe");
             try
             {
-                if (File.Exists(stable) && new FileInfo(stable).Length == new FileInfo(bundled).Length
-                    && File.ReadAllBytes(stable).SequenceEqual(File.ReadAllBytes(bundled)))
+                if (File.Exists(stable) && new FileInfo(stable).Length == new FileInfo(bundled).Length &&
+                    File.ReadAllBytes(stable).SequenceEqual(File.ReadAllBytes(bundled)))
                     return stable;
             }
-            catch (IOException) { }
+            catch (IOException)
+            {
+            }
             return bundled;
         }
         static void Unpack(string engine)
@@ -117,7 +121,9 @@ namespace JingJian
                     }
                     if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 ||
                         new FileInfo(file).Length != raw.Length || !File.ReadAllBytes(file).SequenceEqual(raw))
-                        throw new IOException("运行组件校验失败。请退出所有镜笺窗口，将此目录改名后重新启动。\n" +
+                        throw new IOException(L.T("运行组件校验失败。请退出所有镜笺窗口，将此目录改名后重新启动。\n",
+                                                  "Runtime verification failed. Close all JingJian windows, rename " +
+                                                      "this folder and restart.\n") +
                                               engine);
                 }
             }
@@ -129,6 +135,7 @@ namespace JingJian
             {
                 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
                 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+                L.Load(Home);
                 string engine = Engine;
                 Unpack(engine);
                 SetDllDirectory(engine);
@@ -171,9 +178,11 @@ namespace JingJian
             }
             Environment.Exit(2);
 #else
-            MessageBox.Show("镜笺无法完成此操作。\n" + ex.Message +
-                                "\n\n请检查工作目录写入权限，并确认本机有 WebView2 和 FFmpeg。",
-                            "镜笺", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(L.T("镜笺无法完成此操作。\n", "JingJian could not finish this operation.\n") + ex.Message +
+                                L.T("\n\n请检查工作目录写入权限，并确认本机有 WebView2 和 FFmpeg。",
+                                    "\n\nCheck write access to the working folder and make sure WebView2 and FFmpeg " +
+                                        "are installed."),
+                            L.T("镜笺", "JingJian"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
 #endif
         }
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -209,7 +218,7 @@ namespace JingJian
         static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
         public Studio(string[] args)
         {
-            Text = "镜笺   ·   调色与剪辑";
+            Text = L.T("镜笺   ·   调色与剪辑", "JingJian   ·   Color grading & editing");
             BackColor = Color.FromArgb(22, 23, 25);
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -281,8 +290,9 @@ namespace JingJian
                 return;
             if (job != null)
             {
-                if (MessageBox.Show(this, "有任务正在进行，取消任务并退出吗？", "镜笺", MessageBoxButtons.YesNo,
-                                    MessageBoxIcon.Question) != DialogResult.Yes)
+                if (MessageBox.Show(
+                        this, L.T("有任务正在进行，取消任务并退出吗？", "Cancel the current task and quit?"),
+                        L.T("镜笺", "JingJian"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 {
                     e.Cancel = true;
                     return;
@@ -291,8 +301,9 @@ namespace JingJian
             }
             if (dirty && web != null)
             {
-                var result = MessageBox.Show(this, "要保存这次改动再退出吗？", "镜笺", MessageBoxButtons.YesNoCancel,
-                                             MessageBoxIcon.Question);
+                var result =
+                    MessageBox.Show(this, L.T("要保存这次改动再退出吗？", "Save changes before quitting?"),
+                                    L.T("镜笺", "JingJian"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (result == DialogResult.Cancel)
                 {
                     e.Cancel = true;
@@ -488,7 +499,7 @@ namespace JingJian
         async Task<T> Busy<T>(Func<CancellationToken, Task<T>> body)
         {
             if (job != null)
-                throw new Exception("还有一项任务未完成。");
+                throw new Exception(L.T("还有一项任务未完成。", "Another task is still running."));
             job = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             try
             {
@@ -541,6 +552,14 @@ namespace JingJian
         {
             switch (action)
             {
+            case "language": {
+                L.Save(Entry.Home, q.Str("value"));
+                string title = J.Limit(q.Str("title"), 80);
+                Text = String.IsNullOrEmpty(title)
+                           ? L.T("镜笺   ·   调色与剪辑", "JingJian   ·   Color grading & editing")
+                           : L.T("镜笺    ·    ", "JingJian    ·    ") + title;
+                return L.Code;
+            }
             case "init": {
                 var recover = LatestDraft();
                 string first = initial;
@@ -560,25 +579,22 @@ namespace JingJian
                         initialError = e.Message;
                     }
                 opened = true;
-                return new { opened = openedData,
-                             initialError,
-                             cliPath = Entry.CliPath(),
-                             draft = recover != null,
-                             recent = Recent(),
-                             defaults = new State() };
+                return new { opened = openedData,       language = L.Code,          initialError,
+                             cliPath = Entry.CliPath(), formats = ExportFormat.All, draft = recover != null,
+                             recent = Recent(),         defaults = new State() };
             }
             case "createProject":
                 return await Busy(ct => NewDocument(q, ct));
             case "home": {
                 if (job != null)
-                    throw new Exception("请等待当前操作完成。");
+                    throw new Exception(L.T("请等待当前操作完成。", "Wait for the current task to finish."));
                 DiscardDraft();
                 dirty = false;
                 projectFile = null;
                 bank = new LutBank();
                 ResetMonitors();
                 assets.Clear();
-                Text = "镜笺   ·   调色与剪辑";
+                Text = L.T("镜笺   ·   调色与剪辑", "JingJian   ·   Color grading & editing");
                 return new { recent = Recent(), draft = LatestDraft() != null };
             }
             case "removeRecent": {
@@ -589,7 +605,7 @@ namespace JingJian
             case "previewItems": {
                 var requested = J.As<string[]>(q.Get("paths")) ?? new string[0];
                 if (requested.Length == 0 || requested.Any(s => !assets.ContainsKey(s)))
-                    throw new Exception("请重新选择素材。");
+                    throw new Exception(L.T("请重新选择素材。", "Select the media again."));
                 return await Busy(async ct =>
                                   {
                                       var result = new List<Asset>();
@@ -609,6 +625,8 @@ namespace JingJian
                 return await PrepareProposal(q);
             case "pack":
                 return await ExportBrief(q);
+            case "poster":
+                return await MonitorFile(q.Str("path"), true);
             case "monitor":
                 return await MonitorFile(q.Str("path"));
             case "cancelMonitor":
@@ -639,15 +657,18 @@ namespace JingJian
                     paths = new[] { Recent().ElementAtOrDefault((int)q.Num("index")) };
                 else if (mode == "folder")
                 {
-                    string folder = SelectFolder("", "导入文件夹中的视频和声音");
+                    string folder =
+                        SelectFolder("", L.T("导入文件夹中的视频和声音", "Import video and audio from a folder"));
                     if (folder == null)
                         return null;
                     paths = Directory.EnumerateFiles(folder)
-                                .Where(Clip.Supported).Take(201)
+                                .Where(Clip.Supported)
+                                .Take(201)
                                 .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase)
                                 .ToArray();
                     if (paths.Length == 0)
-                        throw new Exception("此文件夹中没有可用的视频或声音。");
+                        throw new Exception(
+                            L.T("此文件夹中没有可用的视频或声音。", "This folder contains no usable video or audio."));
                     mode = "bin";
                 }
                 else
@@ -657,22 +678,31 @@ namespace JingJian
                     paths = paths
                                 .SelectMany(f => Directory.Exists(f)
                                                      ? Directory.EnumerateFiles(f)
-                                                           .Where(Clip.Supported).Take(201)
+                                                           .Where(Clip.Supported)
+                                                           .Take(201)
                                                            .OrderBy(v => v, StringComparer.CurrentCultureIgnoreCase)
                                                            .AsEnumerable()
                                                      : new[] { f })
                                 .ToArray();
                     if (paths.Length == 0)
-                        throw new Exception("文件夹中没有支持的视频或声音。");
+                        throw new Exception(
+                            L.T("文件夹中没有支持的视频或声音。", "This folder contains no supported video or audio."));
                 }
                 if (paths == null || paths.Length == 0 || String.IsNullOrEmpty(paths[0]))
                     return null;
                 var references = J.As<string[]>(q.Get("refs")) ?? new string[0];
                 if (references.Length > 0 && references.Concat(paths.Select(J.LocalPath))
-                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(Project.MaxSources + 1).Count() > Project.MaxSources)
-                    throw new Exception("此次导入未开始。工程还可以加入 " +
-                        Math.Max(0, Project.MaxSources - references.Length) + " 个不同素材，含版本最多 500 个。");
-                return await Busy(ct => LoadMedia(paths, mode, ct));
+                                                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                                                     .Take(Project.MaxSources + 1)
+                                                     .Count() > Project.MaxSources)
+                    throw new Exception(
+                        L.T("此次导入未开始。工程还可以加入 ", "Import skipped. This project has room for ") +
+                        Math.Max(0, Project.MaxSources - references.Length) +
+                        L.T(" 个不同素材，含版本最多 500 个。", " more files. The limit is 500 including versions."));
+                bool fromHome = mode == "bin" && q.Get("fromHome") is bool fresh && fresh;
+                if (fromHome && (dirty || projectFile != null))
+                    throw new Exception(L.T("请先返回首页。", "Return to the home screen first."));
+                return await Busy(ct => LoadMedia(paths, mode, ct, fromHome));
             }
             case "preset": {
                 var paths = Choose("preset");
@@ -750,7 +780,9 @@ namespace JingJian
                 return await Output(q, action);
             case "copy": {
                 string text = q.Str("text");
-                if (text.Length > 48000) throw new Exception("交接文字过长，请缩短脚本或减少选择的素材。");
+                if (text.Length > 48000)
+                    throw new Exception(L.T("交接文字过长，请缩短脚本或减少选择的素材。",
+                                            "Handoff text is too long. Shorten the script or select fewer files."));
                 if (text.Length != 0)
                     Clipboard.SetText(text);
                 return true;
@@ -766,7 +798,7 @@ namespace JingJian
                 return null;
             }
             }
-            throw new Exception("无法识别该操作。");
+            throw new Exception(L.T("无法识别该操作。", "Unknown operation."));
         }
     }
 }

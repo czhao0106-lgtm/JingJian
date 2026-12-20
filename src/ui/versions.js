@@ -50,13 +50,13 @@ function saveOriginal(before) {
 }
 function versionSummary(doc = currentDoc()) {
   const original = doc.versions[0]?.version || doc.version
-  return `原版 ${original} 永久保留，含当前版最多 ${versionLimit(doc)} 版。超出时只移除最早的非原版快照。`
+  return tx`原版 ${original} 永久保留，含当前版最多 ${versionLimit(doc)} 版。超出时只移除最早的非原版快照。`
 }
 function versionOptions(doc = currentDoc()) {
   return [5, 6, 7, 8, 9, 10]
     .map(
       (n) =>
-        `<option value="${n}" ${versionLimit(doc) === n ? 'selected' : ''}>${n} 版${n === 8 ? '（默认）' : ''}</option>`
+        tx`<option value="${n}" ${versionLimit(doc) === n ? 'selected' : ''}>${n} 版${n === 8 ? tx('（默认）') : ''}</option>`
     )
     .join('')
 }
@@ -65,11 +65,11 @@ async function manageVersions() {
   if (!doc) return
   pause()
   const answer = await dialog(
-    '版本保留',
-    `<label class="field">本工程最多保留<select id="versionCap">${versionOptions(doc)}</select></label>
+    tx('版本保留'),
+    tx`<label class="field">本工程最多保留<select id="versionCap">${versionOptions(doc)}</select></label>
     <p class="hint">原版始终保留，当前版也占一版。达到上限后，自动移除最早的非原版快照。调整过程也按上限精简。不会删除素材或另存的工程。</p>
     <p id="versionImpact"></p>`,
-    [{ text: '取消' }, { text: '确定', primary: true, get: () => +el('versionCap').value }],
+    [{ text: tx('取消') }, { text: tx('确定'), primary: true, get: () => +el('versionCap').value }],
     'small',
     () => {
       const render = () => {
@@ -77,8 +77,8 @@ async function manageVersions() {
         const excess = count - +el('versionCap').value
         el('versionImpact').textContent =
           excess > 0
-            ? `将移除 ${excess} 个旧快照，确认后仍可撤销。`
-            : `已用 ${count} 版 · 原版 ${doc.versions[0]?.version || doc.version}`
+            ? tx`将移除 ${excess} 个旧快照，确认后仍可撤销。`
+            : tx`已用 ${count} 版 · 原版 ${doc.versions[0]?.version || doc.version}`
       }
       el('versionCap').onchange = render
       render()
@@ -89,7 +89,7 @@ async function manageVersions() {
     doc.versionLimit = answer
     trimVersions(doc)
   }
-  if (P) change('调整版本保留上限', update, false)
+  if (P) change(tx('调整版本保留上限'), update, false)
   else {
     rememberEdit(undos, capture())
     redos = []
@@ -97,7 +97,7 @@ async function manageVersions() {
     markDirty()
     paintPanel(false)
   }
-  toast(`本工程最多保留 ${answer} 版，含原版和当前版`)
+  toast(tx`本工程最多保留 ${answer} 版，含原版和当前版`)
 }
 function restoreOriginalBin(a) {
   if (!a.original || !a.originalBin?.length) return
@@ -133,7 +133,7 @@ function restoreEmptyVersion(a) {
   }
   restore({ empty: next })
   markDirty()
-  toast('已恢复空时间线，素材箱保留，可撤销')
+  toast(tx('已恢复空时间线，素材箱保留，可撤销'))
 }
 async function recoverFromEmpty() {
   const doc = blankDoc
@@ -142,16 +142,16 @@ async function recoverFromEmpty() {
     .map((step, i) => ({ step, i }))
     .filter(({ step }) => step.clips?.length)
     .reverse()
-  if (!rows.length) return toast('还没有可恢复的镜头版本')
+  if (!rows.length) return toast(tx('还没有可恢复的镜头版本'))
   const choice = await dialog(
-    '从版本恢复时间线',
-    `<label class="field">选择版本<select id="recoverVersion">${rows
+    tx('从版本恢复时间线'),
+    tx`<label class="field">选择版本<select id="recoverVersion">${rows
       .map(
         ({ step, i }) =>
-          `<option value="${i}">${esc(step.version)} · ${esc(step.name)} · ${step.clips.length} 个片段</option>`
+          tx`<option value="${i}">${esc(step.version)} · ${esc(step.name)} · ${step.clips.length} 个片段</option>`
       )
       .join('')}</select></label><p class="hint">素材箱保留，恢复后仍可撤销。</p>`,
-    [{ text: '取消' }, { text: '恢复', primary: true, get: () => +el('recoverVersion').value }],
+    [{ text: tx('取消') }, { text: tx('恢复'), primary: true, get: () => +el('recoverVersion').value }],
     'small'
   )
   if (choice == null || blankDoc !== doc) return

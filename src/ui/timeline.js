@@ -77,7 +77,7 @@ function segment(part, i, audio = false) {
     film = `<div class="film" data-src="${i}">${spans}</div>`
   }
   const name = (part.lockGrade || part.lockEdit ? '● ' : '') + (part.sourceName || source.meta.name)
-  return `<div class="seg ${audio ? 'sound' : 'picture'} ${active ? 'active' : ''} ${silent ? 'silent' : ''} ${pixels < 40 ? 'narrow' : ''}" data-i="${i}" style="left:${x}%;width:calc(${w}% - ${w < 2 ? 0 : 1}px)" title="${esc(name)}  ${tc(length)}&#10;${audio ? '拖动改变起始位置，拖两端裁切' : '拖动调整顺序，拖两端裁切'}">
+  return `<div class="seg ${audio ? 'sound' : 'picture'} ${active ? 'active' : ''} ${silent ? 'silent' : ''} ${pixels < 40 ? 'narrow' : ''}" data-i="${i}" style="left:${x}%;width:calc(${w}% - ${w < 2 ? 0 : 1}px)" title="${esc(name)}  ${tc(length)}&#10;${audio ? tx('拖动改变起始位置，拖两端裁切') : tx('拖动调整顺序，拖两端裁切')}">
  ${film}${audio || (source.meta.audio && part.linked) ? '<canvas class="audioWave"></canvas>' : ''}
  <div class="cap">${silent ? icon('volume-off') : ''}<span>${esc(name)}</span>${cfg.speed !== 1 ? `<b>${num(cfg.speed, 2)}×</b>` : ''}</div>
  <div class="left trim"></div><div class="right trim"></div></div>`
@@ -116,7 +116,7 @@ function paintTracks() {
   el('trackLabels').innerHTML = sizes
     .map(
       (h, i) =>
-        `<div style="height:${h}px;margin-bottom:5px" title="${i ? '独立音轨 ' + i : '视频轨'}">${i ? 'A' + i : 'V1'}</div>`
+        `<div style="height:${h}px;margin-bottom:5px" title="${i ? tx('独立音轨 ') + i : tx('视频轨')}">${i ? 'A' + i : 'V1'}</div>`
     )
     .join('')
   let content = `<div class="lane" style="height:${pictureHeight}px">${P.clips.map((p, i) => segment(p, i)).join('')}</div>`
@@ -124,7 +124,7 @@ function paintTracks() {
     for (const row of rows)
       content += `<div class="lane" style="height:${soundHeight}px">${row.indexes.map((i) => segment(P.sounds[i], i, true)).join('')}</div>`
   else
-    content += `<div class="lane empty" style="height:${soundHeight}px">${button('sound', '添加声音，或将视频原声分离到这里', 'music-plus', 'flat')}</div>`
+    content += `<div class="lane empty" style="height:${soundHeight}px">${button('sound', tx('添加声音，或将视频原声分离到这里'), 'music-plus', 'flat')}</div>`
   el('lanes').innerHTML = content
   $$('.film').forEach((film) => {
     const src = asset(P.clips[+film.dataset.src].source)
@@ -270,7 +270,9 @@ el('lanes').onpointerdown = (e) => {
       }
       if (isAudio) current = clamp(current, 0, total())
       if (trim || isAudio || i !== to)
-        commit(trim ? (isAudio ? '裁切声音' : '裁切视频') : isAudio ? '移动声音' : '调整片段顺序')
+        commit(
+          trim ? (isAudio ? tx('裁切声音') : tx('裁切视频')) : isAudio ? tx('移动声音') : tx('调整片段顺序')
+        )
       else beginState = null
       refresh()
     }
@@ -285,20 +287,20 @@ el('lanes').oncontextmenu = (e) => {
   if (a) chooseSound(i, posTime(e))
   else choosePart(i, posTime(e))
   menu({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [
-    { text: '保护手调与锁定', icon: 'adjustments-horizontal', fn: protectionDialog },
-    { text: '从此处分割', icon: 'scissors', hot: 'S', fn: splitClip },
-    { text: '复制一段', icon: 'copy', fn: duplicate },
+    { text: tx('保护手调与锁定'), icon: 'adjustments-horizontal', fn: protectionDialog },
+    { text: tx('从此处分割'), icon: 'scissors', hot: 'S', fn: splitClip },
+    { text: tx('复制一段'), icon: 'copy', fn: duplicate },
     a
-      ? { text: sound().muted ? '启用声音' : '静音', icon: 'volume-off', fn: mutePart }
+      ? { text: sound().muted ? tx('启用声音') : tx('静音'), icon: 'volume-off', fn: mutePart }
       : {
-          text: item().linked ? '分离原声' : '启用原声',
+          text: item().linked ? tx('分离原声') : tx('启用原声'),
           icon: 'unlink',
           fn: detach,
           disabled: !clip().audio,
         },
-    { text: '替换声音', icon: 'music-plus', fn: () => loadMedia('replaceSound') },
+    { text: tx('替换声音'), icon: 'music-plus', fn: () => loadMedia('replaceSound') },
     null,
-    { text: '删除片段', icon: 'trash', hot: 'Del', fn: removeSelected, disabled: false },
+    { text: tx('删除片段'), icon: 'trash', hot: 'Del', fn: removeSelected, disabled: false },
   ])
 }
 el('markers').onclick = (e) => {
@@ -314,10 +316,11 @@ function splitClip() {
     q = a || edit(),
     time = a ? a.start + (current - a.at) * a.speed : sourceTime(),
     min = a ? 0.02 : 1 / clip().fps
-  if ((a ? P.sounds : P.clips).length >= 200) return toast(a ? '声音片段已达 200 段' : '视频片段已达 200 段')
+  if ((a ? P.sounds : P.clips).length >= 200)
+    return toast(a ? tx('声音片段已达 200 段') : tx('视频片段已达 200 段'))
   if (time < q.start + min - 0.0001 || time > q.end - min + 0.0001)
-    return toast('请把播放头放在选中片段的中间')
-  change(a ? '分割声音' : '分割视频', () => {
+    return toast(tx('请把播放头放在选中片段的中间'))
+  change(a ? tx('分割声音') : tx('分割视频'), () => {
     if (a) {
       let right = { ...a, id: iid(), at: current, start: time, fadeIn: 0 }
       a.end = time
@@ -353,8 +356,8 @@ function splitClip() {
 function duplicate() {
   if (!P) return
   if (sound()) {
-    if (P.sounds.length >= 200) return toast('声音片段已达 200 段')
-    change('复制声音', () => {
+    if (P.sounds.length >= 200) return toast(tx('声音片段已达 200 段'))
+    change(tx('复制声音'), () => {
       let s = clone(sound())
       s.id = iid()
       s.at = Math.min(Math.max(0, total() - 0.02), s.at + dur(s))
@@ -362,8 +365,8 @@ function duplicate() {
       activeSound = P.sounds.length - 1
     })
   } else {
-    if (P.clips.length >= 200) return toast('视频片段已达 200 段')
-    change('复制片段', () => {
+    if (P.clips.length >= 200) return toast(tx('视频片段已达 200 段'))
+    change(tx('复制片段'), () => {
       let q = clone(item())
       q.id = iid()
       P.clips.splice(++P.active, 0, q)
@@ -374,12 +377,12 @@ function duplicate() {
 function removeSelected() {
   if (!P) return
   if (sound())
-    return change('移除声音', () => {
+    return change(tx('移除声音'), () => {
       P.sounds.splice(activeSound, 1)
       activeSound = -1
     })
   if (P.clips.length <= 1) return emptyTimeline()
-  change('移除视频片段', () => {
+  change(tx('移除视频片段'), () => {
     let [q] = P.clips.splice(P.active, 1)
     P.markers = P.markers.filter((m) => m.clipId !== q.id)
     P.active = Math.min(P.active, P.clips.length - 1)
@@ -391,7 +394,7 @@ function reorder(by) {
   if (!P || sound()) return
   let i = P.active + by
   if (i < 0 || i >= P.clips.length) return
-  change('调整素材顺序', () => {
+  change(tx('调整素材顺序'), () => {
     let local = current - offset(),
       [a] = P.clips.splice(P.active, 1)
     P.clips.splice(i, 0, a)
@@ -401,7 +404,7 @@ function reorder(by) {
 }
 function mutePart() {
   if (!P) return
-  change('切换片段静音', () => {
+  change(tx('切换片段静音'), () => {
     if (sound()) sound().muted = !sound().muted
     else edit().volume = edit().volume > 0 ? 0 : 100
   })
@@ -409,12 +412,12 @@ function mutePart() {
 function detach() {
   if (!P || !clip().audio || sound()) return
   if (!item().linked) {
-    change('启用视频原声', () => (item().linked = true))
-    toast('已启用原声，独立音轨仍会播放')
+    change(tx('启用视频原声'), () => (item().linked = true))
+    toast(tx('已启用原声，独立音轨仍会播放'))
     return
   }
-  if (P.sounds.length >= 200) return toast('声音片段已达 200 段')
-  change('分离原声', () => {
+  if (P.sounds.length >= 200) return toast(tx('声音片段已达 200 段'))
+  change(tx('分离原声'), () => {
     let a = freshSound(clip(), offset()),
       q = edit()
     Object.assign(a, { start: q.start, end: q.end, volume: q.volume, speed: q.speed })
@@ -424,7 +427,7 @@ function detach() {
     tab = 'cut'
     activeRegion = -1
   })
-  toast('原声已独立，可以移动、裁切或替换')
+  toast(tx('原声已独立，可以移动、裁切或替换'))
 }
 function setTrim(left) {
   if (!P) return
@@ -433,8 +436,8 @@ function setTrim(left) {
     time = a ? a.start + (current - a.at) * a.speed : sourceTime()
   const min = a ? 0.01 : 1 / clip().fps
   if (time < e.start || time > e.end || (left && time > e.end - min) || (!left && time < e.start + min))
-    return toast('请把播放头移到所选片段内')
-  change(left ? '设定入点' : '设定出点', () => {
+    return toast(tx('请把播放头移到所选片段内'))
+  change(left ? tx('设定入点') : tx('设定出点'), () => {
     if (left) {
       e.start = rnd(time, 5)
       if (a) a.at = current
@@ -447,7 +450,7 @@ function setTrim(left) {
 }
 function changeRate(rate) {
   const t = sourceTime()
-  change('播放速度 ' + num(rate, 2) + '×', () => {
+  change(tx('播放速度 ') + num(rate, 2) + '×', () => {
     edit().speed = rate
     current = offset() + (t - edit().start) / rate
   })

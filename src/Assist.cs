@@ -18,6 +18,7 @@ namespace JingJian
         public int versionLimit = DefaultVersions;
         public bool assistantCopy;
         public string projectId = "";
+        public string script = "";
 
         // "Current" occupies one slot. Archive slot zero is always the original, even if it
         // represents an empty timeline. Never delete project files or media to enforce a cap.
@@ -25,13 +26,14 @@ namespace JingJian
         {
             if (versions == null || history == null || versions.Count > 120 || history.Count > 300 ||
                 versions.Any(a => a == null) || history.Any(a => a == null))
-                throw new Exception("版本或历史记录异常。");
+                throw new Exception(L.T("版本或历史记录异常。", "Invalid versions or history."));
             versionLimit = Math.Min(10, Math.Max(5, versionLimit));
             if (versions.Count > 0)
             {
                 versions[0].original = true;
                 if (versions.Skip(1).Any(a => a.original))
-                    throw new Exception("原版必须唯一且位于首位。");
+                    throw new Exception(
+                        L.T("原版必须唯一且位于首位。", "The original version must be unique and first."));
             }
             if (versions.Count >= versionLimit)
                 versions.RemoveRange(1, versions.Count - versionLimit + 1);
@@ -84,8 +86,11 @@ namespace JingJian
         }
         internal void EnsureIds()
         {
+            if ((script ?? "").Length > Brief.MaxScript || (script ?? "").Contains("\0"))
+                throw new Exception(
+                    L.T("工程脚本请使用 16000 字以内的纯文本。", "Use a plain-text script up to 16,000 characters."));
             if (clips == null || sounds == null || versions == null || history == null || markers == null)
-                throw new Exception("工程记录不完整。");
+                throw new Exception(L.T("工程记录不完整。", "Incomplete project record."));
             NormalizeVersions();
             if (bin == null)
                 bin = new List<BinItem>();
@@ -101,11 +106,11 @@ namespace JingJian
             foreach (var a in bin)
             {
                 if (a == null || String.IsNullOrWhiteSpace(a.source) || !seen.Add(a.source))
-                    throw new Exception("素材箱路径为空或重复。");
+                    throw new Exception(L.T("素材箱路径为空或重复。", "Empty or duplicate media path."));
                 if (String.IsNullOrWhiteSpace(a.id))
                     a.id = Key(projectId + "|" + a.source.ToUpperInvariant());
                 if (!ids.Add(a.id))
-                    throw new Exception("素材编号重复。");
+                    throw new Exception(L.T("素材编号重复。", "Duplicate asset ID."));
             }
             foreach (var a in clips)
             {
@@ -129,13 +134,17 @@ namespace JingJian
         internal void CheckLimits()
         {
             if (clips.Count > 200 || sounds.Count > 200 || Total > 86400)
-                throw new Exception("时间线最多 200 段视频、200 段独立声音，总时长不超过 24 小时。");
+                throw new Exception(L.T("时间线最多 200 段视频、200 段独立声音，总时长不超过 24 小时。",
+                                        "Use up to 200 video clips and 200 audio clips within 24 hours."));
             if (Paths(true)
                     .Where(s => !String.IsNullOrWhiteSpace(s))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Take(MaxSources + 1)
                     .Count() > MaxSources)
-                throw new Exception("工程最多引用 500 个不同素材（含素材箱、历史和版本）。请分开建工程或整理旧版本。");
+                throw new Exception(
+                    L.T("工程最多引用 500 个不同素材（含素材箱、历史和版本）。请分开建工程或整理旧版本。",
+                        "A project can reference up to 500 distinct files including the bin, history and versions. " +
+                            "Split the project or remove old versions."));
         }
         internal Grade EffectiveLook(Part a) => a.lockGrade ? a.pinnedLook : look;
         internal Grade CurrentLook() => IsBlank() ? look : EffectiveLook(clips[active]);
@@ -159,7 +168,7 @@ namespace JingJian
         internal string Revision()
         {
             EnsureIds();
-            return Key(J.Json(
+            string edit = Key(J.Json(
                 new { projectId, canvas, fps, look, manualLook, markers, note,
                       bin = bin.Select(a => new { a.id, a.sourceBytes, a.start, a.end, a.favorite }).ToArray(),
                       clips = clips
@@ -170,6 +179,10 @@ namespace JingJian
                                    .Select(s => new { s.id, s.sourceBytes, s.at, s.start, s.end, s.volume, s.speed,
                                                       s.fadeIn, s.fadeOut, s.muted, s.lockEdit, s.manual })
                                    .ToArray() }));
+            // A saved change to the brief invalidates proposals based on the previous request.
+            // Keep the legacy base for projects without a script. Text areas normalize CRLF.
+            string request = (script ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+            return request.Length == 0 ? edit : Key(edit + "\n" + request);
         }
         internal void RecordBatch(string label, List<string> changes)
         {
@@ -207,7 +220,9 @@ namespace JingJian
                                  var a = jobs[i];
                                  var c = Media.Probe(a.source, ct);
                                  if (a.sourceBytes > 0 && c.bytes != a.sourceBytes)
-                                     throw new Exception("素材已改变，请先在镜笺重新关联 " + c.name);
+                                     throw new Exception(L.T("素材已改变，请先在镜笺重新关联 ",
+                                                             "Media changed. Relink in JingJian first · ") +
+                                                         c.name);
                                  found[i] = c;
                                  if (jobs.Length >= 8)
                                      lock (found)
@@ -259,29 +274,47 @@ namespace JingJian
             Console.WriteLine(J.Json(data));
             return data.ready ? 0 : 2;
         }
-        static void ReadProgress(int count, int total) => Console.Error.WriteLine("读取素材 " + count + " / " + total);
+        static void ReadProgress(int count, int total) => Console.Error.WriteLine(L.T("读取素材 ", "Reading media ") +
+                                                                                  count + " / " + total);
         internal static int Init(string[] args, CancellationToken ct)
         {
             string dest = J.LocalPath(args[1]);
             if (!dest.EndsWith(".jjp", StringComparison.OrdinalIgnoreCase) || File.Exists(dest))
-                throw new Exception("init 需要一个新的 .jjp 输出路径。");
+                throw new Exception(L.T("init 需要一个新的 .jjp 输出路径。", "init requires a new .jjp output path."));
             var p = new Project { projectId = Guid.NewGuid().ToString("N"), blank = true,
                                   title = Path.GetFileNameWithoutExtension(dest) };
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool hasScript = false;
             for (int i = 2; i < args.Length; i++)
             {
+                if (args[i] == "--script")
+                {
+                    if (hasScript)
+                        throw new Exception(L.T("一次只能指定一份脚本。", "Specify a single script per project."));
+                    hasScript = true;
+                    if (++i >= args.Length)
+                        throw new Exception(
+                            L.T("--script 需要 UTF-8 脚本路径。", "--script requires a UTF-8 script path."));
+                    p.script = Brief.ReadScript(args[i]);
+                    continue;
+                }
                 if (args[i] == "--keep")
                 {
                     if (++i >= args.Length || !int.TryParse(args[i], out var n) || n < 5 || n > 10)
-                        throw new Exception("--keep 需要 5 到 10 之间的整数，包含原版和当前版。");
+                        throw new Exception(
+                            L.T("--keep 需要 5 到 10 之间的整数，包含原版和当前版。",
+                                "--keep must be an integer from 5 to 10, including original and current versions."));
                     p.versionLimit = n;
                     continue;
                 }
                 if (args[i].StartsWith("--"))
-                    throw new Exception("init 仅支持 --keep 和本地素材路径。");
+                    throw new Exception(L.T("init 仅支持 --keep、--script 和本地素材路径。",
+                                            "init accepts only --keep, --script and local media paths."));
                 var path = J.LocalPath(args[i]);
                 if (!Clip.Supported(path) || !File.Exists(path))
-                    throw new Exception("请为 init 逐一指定本地视频或音频文件 " + Path.GetFileName(path));
+                    throw new Exception(L.T("请为 init 逐一指定本地视频或音频文件 ",
+                                            "Specify individual local video or audio files for init · ") +
+                                        Path.GetFileName(path));
                 if (paths.Add(path))
                     p.bin.Add(new BinItem { source = path, sourceName = Path.GetFileName(path),
                                             sourceBytes = new FileInfo(path).Length });
@@ -308,31 +341,34 @@ namespace JingJian
                                 CancellationToken ct)
         {
             if (p == null)
-                throw new Exception("请先指定 .jjp 工程，允许空时间线。");
+                throw new Exception(L.T("请先指定 .jjp 工程，允许空时间线。",
+                                        "Specify a .jjp project first. An empty timeline is fine."));
             if (!input.EndsWith(".jjp", StringComparison.OrdinalIgnoreCase) && verb == "stage")
-                throw new Exception("阶段提示需要已保存的 .jjp 工程。");
+                throw new Exception(
+                    L.T("阶段提示需要已保存的 .jjp 工程。", "Stage notifications require a saved .jjp project."));
             bool brief = verb == "brief" || verb == "pack";
             var valid =
                 (brief ? new[] { "script", "assets", verb == "brief" ? "local" : "proxies" } : new[] { "plan", "only" })
                     .ToList();
             if (opts.Keys.Any(k => !valid.Contains(k)))
-                throw new Exception("交接参数不适用于此命令。");
+                throw new Exception(L.T("交接参数不适用于此命令。", "Handoff options do not apply to this command."));
             if (verb == "pack" || verb == "apply")
             {
                 if (dest == null ||
                     !dest.EndsWith(verb == "pack" ? ".zip" : ".jjp", StringComparison.OrdinalIgnoreCase))
-                    throw new Exception(verb == "pack" ? "请指定新的 .zip 路径。" : "请指定新的 .jjp 路径。");
+                    throw new Exception(verb == "pack" ? L.T("请指定新的 .zip 路径。", "Provide a new .zip path.")
+                                                       : L.T("请指定新的 .jjp 路径。", "Provide a new .jjp path."));
                 if (File.Exists(dest) || J.Same(input, dest) || p.Paths(true).Any(v => J.Same(v, dest)))
-                    throw new Exception("只可另存到新文件。");
+                    throw new Exception(L.T("只可另存到新文件。", "Save to a new file."));
             }
             else if (dest != null)
-                throw new Exception("多余的输出路径。");
+                throw new Exception(L.T("多余的输出路径。", "Unexpected output path."));
             bank.Load(p);
             string[] ids = opts.ContainsKey("assets") ? opts.Str("assets").Split(',') : null;
             if (brief)
             {
                 var table = p.ProbeTable(ct, ids == null ? null : new HashSet<string>(ids), ReadProgress);
-                string script = opts.ContainsKey("script") ? Brief.ReadScript(opts.Str("script")) : "";
+                string script = opts.ContainsKey("script") ? Brief.ReadScript(opts.Str("script")) : p.script;
                 if (verb == "brief")
                 {
                     var data = Brief.Build(p, table, script, ids);
@@ -353,7 +389,7 @@ namespace JingJian
                 return 0;
             }
             if (!opts.ContainsKey("plan"))
-                throw new Exception("请通过 --plan 指定助手方案。");
+                throw new Exception(L.T("请通过 --plan 指定助手方案。", "Specify the assistant plan with --plan."));
             var path = J.LocalPath(opts.Str("plan"));
             string json = Plan.Read(path);
             string only = opts.Str("only", "all");
@@ -362,7 +398,8 @@ namespace JingJian
             if (verb == "apply")
             {
                 if (!result.changed)
-                    throw new Exception("没有可应用的变更，可能已被锁定。请使用 check 查看明细。");
+                    throw new Exception(L.T("没有可应用的变更，可能已被锁定。请使用 check 查看明细。",
+                                            "No changes to apply. Locks may be in effect. Use check for details."));
                 ct.ThrowIfCancellationRequested();
                 p.assistantCopy = true;
                 p.Save(dest, p.IsBlank() ? null : relevant[p.source], bank);
@@ -370,15 +407,17 @@ namespace JingJian
             if (verb == "stage")
             {
                 if (only != "all")
-                    throw new Exception("stage 只发布完整提案，请在镜笺选择采纳范围。");
+                    throw new Exception(L.T("stage 只发布完整提案，请在镜笺选择采纳范围。",
+                                            "stage sends the entire proposal. Choose what to keep in JingJian."));
                 dest = Plan.Sidecar(input);
                 if (J.Same(path, dest) || p.Paths(true).Any(v => J.Same(v, dest)))
-                    throw new Exception("请用独立方案文件发布阶段。");
+                    throw new Exception(L.T("请用独立方案文件发布阶段。", "Use a separate plan file for stage."));
                 if (File.Exists(dest))
                 {
                     var prior = J.Read<Dict>(Plan.Read(dest));
                     if (prior.Str("format") != Plan.Format || prior.Str("projectId") != p.projectId)
-                        throw new Exception("同名文件不属于本工程的助手，请先移开。");
+                        throw new Exception(L.T("同名文件不属于本工程的助手，请先移开。",
+                                                "An unrelated file already has this name. Move it first."));
                 }
                 ct.ThrowIfCancellationRequested();
                 J.WriteAtomic(dest, json);

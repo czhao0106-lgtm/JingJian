@@ -30,17 +30,17 @@ namespace JingJian
             case "drafts":
                 return drafts;
             }
-            throw new Exception("没有这个存放位置。");
+            throw new Exception(L.T("没有这个存放位置。", "Unknown storage location."));
         }
         internal static string Check(string dir)
         {
             if (String.IsNullOrWhiteSpace(dir) || !Path.IsPathRooted(dir))
-                throw new Exception("请输入完整的本地目录。");
+                throw new Exception(L.T("请输入完整的本地目录。", "Enter an absolute local folder path."));
             dir = J.LocalPath(dir.Trim());
             try
             {
                 if (!Directory.Exists(Path.GetPathRoot(dir)))
-                    throw new IOException("磁盘未连接。");
+                    throw new IOException(L.T("磁盘未连接。", "Drive disconnected."));
                 Directory.CreateDirectory(dir);
                 string probe = Path.Combine(dir, ".jj-write-" + Guid.NewGuid().ToString("N"));
                 using (var x = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
@@ -49,7 +49,9 @@ namespace JingJian
             }
             catch (Exception e)
             {
-                throw new Exception("目录不可写，请在存储设置里更换位置。\n" + dir + "\n" + e.Message);
+                throw new Exception(L.T("目录不可写，请在存储设置里更换位置。\n",
+                                        "Folder is read-only. Choose another location in Storage.\n") +
+                                    dir + "\n" + e.Message);
             }
         }
         internal Storage Validate()
@@ -88,13 +90,16 @@ namespace JingJian
             catch (Exception e)
             {
 #if QA
-                throw new IOException("测试目录不可用", e);
+                throw new IOException(L.T("测试目录不可用", "Test folder unavailable"), e);
 #else
-                if (MessageBox.Show(
-                        this, e.Message + "\n\n请选择镜笺工作目录，程序会在里面分别存放工程、成片、缓存和草稿。",
-                        "请选择存放位置", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
+                if (MessageBox.Show(this,
+                                    e.Message +
+                                        L.T("\n\n请选择镜笺工作目录，程序会在里面分别存放工程、成片、缓存和草稿。",
+                                            "\n\nChoose a working folder for projects, exports, cache and drafts."),
+                                    L.T("请选择存放位置", "Choose location"), MessageBoxButtons.OKCancel,
+                                    MessageBoxIcon.Information) != DialogResult.OK)
                     return false;
-                string selected = SelectFolder("", "选择镜笺工作目录");
+                string selected = SelectFolder("", L.T("选择镜笺工作目录", "Choose a JingJian working folder"));
                 if (selected == null)
                     return false;
                 storage = Storage.At(selected).Validate();
@@ -120,11 +125,11 @@ namespace JingJian
                     free[key] =
                         ((new DriveInfo(Path.GetPathRoot(storage.Get(key)))).AvailableFreeSpace / (1024d * 1024 * 1024))
                             .ToString("0.0") +
-                        " GB 可用";
+                        L.T(" GB 可用", " GB free");
                 }
                 catch
                 {
-                    free[key] = "磁盘不可用";
+                    free[key] = L.T("磁盘不可用", "Drive unavailable");
                 }
             }
             return new { folders = storage, free, cacheLive = dataRoot,
@@ -137,8 +142,10 @@ namespace JingJian
             {
             case "pick": {
                 string chosen =
-                    SelectFolder(q.Str("path"), field == "all" ? "选择工作目录，在里面分别保存工程、成片、缓存和草稿"
-                                                               : "选择存放目录");
+                    SelectFolder(q.Str("path"),
+                                 field == "all" ? L.T("选择工作目录，在里面分别保存工程、成片、缓存和草稿",
+                                                      "Choose a parent folder for projects, exports, cache and drafts")
+                                                : L.T("选择存放目录", "Choose storage folder"));
                 if (chosen == null)
                     return null;
                 if (field == "all")

@@ -59,7 +59,7 @@ function writeKey(r) {
     const ends = [poseRecord(r, edit().start), poseRecord(r, edit().end)]
     r.keys = ends.filter((k) => Math.abs(k.time - v.time) > 0.46 / Math.max(1, clip().fps))
   }
-  if (r.keys.length >= 4096) throw Error('当前选区已达 4096 个关键帧。')
+  if (r.keys.length >= 4096) throw Error(tx('当前选区已达 4096 个关键帧。'))
   r.dx = r.dy = 0
   r.keys.push(v)
   r.keys.sort((a, b) => a.time - b.time)
@@ -74,7 +74,7 @@ function toggleMaskKey() {
   if (!r || tab !== 'area' || tool) return
   pause()
   const i = nearKey(r)
-  change((i < 0 ? '添加' : '移除') + '遮罩关键帧 · ' + tc(current), () => {
+  change((i < 0 ? tx('添加') : tx('移除')) + tx('遮罩关键帧 · ') + tc(current), () => {
     if (i < 0) writeKey(r)
     else if (r.keys.length === 1) freezeMask(r)
     else r.keys.splice(i, 1)
@@ -96,25 +96,25 @@ function navigateKey(dir) {
 function maskPanel(r) {
   const keys = r.keys || [],
     on = keyed(r)
-  const tools = `<button class="flat ib" id="keyPrev" title="上一个关键帧  [" data-cmd="prevKey">${icon('player-track-prev')}</button>
+  const tools = tx`<button class="flat ib" id="keyPrev" title="上一个关键帧  [" data-cmd="prevKey">${icon('player-track-prev')}</button>
  <button class="flat ib" id="keySwitch" data-cmd="addKey" title="添加或移除关键帧  K"><span></span></button>
  <button class="flat ib" id="keyNext" title="下一个关键帧  ]" data-cmd="nextKey">${icon('player-track-next')}</button>`
-  const html = `<div class="keyRead"><b id="keyCount"></b><span class="numeric" id="keyWhen"></span></div>
+  const html = tx`<div class="keyRead"><b id="keyCount"></b><span class="numeric" id="keyWhen"></span></div>
  <div id="keyRail" title="点击跳到片段内的时间，拖动菱形调整关键帧时间"><div id="keyTicks"></div><i id="keyCursor"></i></div>
- <div class="keyActions">${button('addKey', '添加关键帧', '', 'subtle', '添加或删除当前位置的关键帧  K')}
+ <div class="keyActions">${button('addKey', tx('添加关键帧'), '', 'subtle', tx('添加或删除当前位置的关键帧  K'))}
  ${
    on
-     ? `<select id="keyEase" aria-label="关键帧插值">${Object.entries({
-         linear: '线性',
-         smooth: '缓入缓出',
-         hold: '保持',
+     ? tx`<select id="keyEase" aria-label="关键帧插值">${Object.entries({
+         linear: tx('线性'),
+         smooth: tx('缓入缓出'),
+         hold: tx('保持'),
        })
          .map(([v, t]) => `<option value="${v}" ${v === r.interpolation ? 'selected' : ''}>${t}</option>`)
-         .join('')}</select>${button('freezeKeys', '', 'trash', 'flat', '清除动画，保留当前位置')}`
+         .join('')}</select>${button('freezeKeys', '', 'trash', 'flat', tx('清除动画，保留当前位置'))}`
      : ''
  }</div>
- <p class="hint">${on ? '移动播放头，再拖动遮罩、调整羽化或不透明度，会自动记录下一帧。' : '按 K 记录当前遮罩。移动播放头，再拖动轮廓，镜笺会补出中间变化。'}</p>`
-  return section('遮罩关键帧', html, { tools, key: 'maskkeys', cls: 'keyGroup' })
+ <p class="hint">${on ? tx('移动播放头，再拖动遮罩、调整羽化或不透明度，会自动记录下一帧。') : tx('按 K 记录当前遮罩。移动播放头，再拖动轮廓，镜笺会补出中间变化。')}</p>`
+  return section(tx('遮罩关键帧'), html, { tools, key: 'maskkeys', cls: 'keyGroup' })
 }
 function maskParameters(r) {
   // Slider bindings read the evaluated pose. A write creates a key only once.
@@ -168,23 +168,23 @@ function syncKeyUI() {
   const shown = keys.filter(inCut)
   el('keyWhen').textContent = tc(current)
   el('keyCount').textContent = hit
-    ? '第 ' + (keys.findIndex((k) => k.time === time) + 1) + ' / ' + keys.length + ' 帧'
+    ? tx`第 ${keys.findIndex((k) => k.time === time) + 1} / ${keys.length} 帧`
     : keys.length
-      ? '已记录 ' + keys.length + ' 帧'
-      : '尚未打帧'
+      ? tx`已记录 ${keys.length} 帧`
+      : tx('尚未打帧')
   el('keyCursor').style.left = sourceProgress() * 100 + '%'
   el('keyPrev').disabled = !shown.some((k) => k.time < time - 0.0000001)
   el('keyNext').disabled = !shown.some((k) => k.time > time + 0.0000001)
   markSelected('#keySwitch', hit)
   const action = $('.keyActions button')
-  action.textContent = hit ? '删除当前帧' : '添加关键帧'
+  action.textContent = hit ? tx('删除当前帧') : tx('添加关键帧')
   const ticks = el('keyTicks')
   let stamp =
     keys.map((k) => k.time).join(',') + '|' + [here, e.start, e.end, offset(), total(), e.speed].join(',')
   if (ticks.dataset.key !== stamp || track.dataset.key !== stamp) {
     ticks.dataset.key = track.dataset.key = stamp
     function dot(k, p) {
-      return `<button class="keyDot ${k === keys[here] ? 'here' : ''}" style="left:${p}%" title="跳至 ${tc(offset() + (k.time - e.start) / e.speed)}" data-moment="${k.time}"></button>`
+      return tx`<button class="keyDot ${k === keys[here] ? 'here' : ''}" style="left:${p}%" title="跳至 ${tc(offset() + (k.time - e.start) / e.speed)}" data-moment="${k.time}"></button>`
     }
     ticks.innerHTML = shown.map((k) => dot(k, pos(k))).join('')
     track.innerHTML = shown
@@ -196,7 +196,7 @@ function syncKeyUI() {
   })
   regionSummary()
   const info = $('[data-region="' + activeRegion + '"] small')
-  if (info) info.textContent = (r.invert ? '反选 · ' : '') + num(maskAt(r).opacity) + '%'
+  if (info) info.textContent = (r.invert ? tx('反选 · ') : '') + num(maskAt(r).opacity) + '%'
 }
 document.addEventListener(
   'pointerdown',
@@ -244,7 +244,7 @@ document.addEventListener(
       },
       () => {
         if (moved) {
-          commit('移动遮罩关键帧')
+          commit(tx('移动遮罩关键帧'))
           paintPanel()
         }
       }
@@ -254,7 +254,7 @@ document.addEventListener(
 )
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'keyEase' && region())
-    change('关键帧插值', () => (region().interpolation = ev.target.value))
+    change(tx('关键帧插值'), () => (region().interpolation = ev.target.value))
 })
 async function maskCommand(k) {
   if (k === 'addKey') return toggleMaskKey()
@@ -262,7 +262,11 @@ async function maskCommand(k) {
   if (
     k === 'freezeKeys' &&
     region() &&
-    (await ask('清除遮罩动画', '会删除该遮罩的所有关键帧，并保留当前帧的形状、羽化和不透明度。', '清除'))
+    (await ask(
+      tx('清除遮罩动画'),
+      tx('会删除该遮罩的所有关键帧，并保留当前帧的形状、羽化和不透明度。'),
+      tx('清除')
+    ))
   )
-    change('清除遮罩动画', () => freezeMask(region()))
+    change(tx('清除遮罩动画'), () => freezeMask(region()))
 }

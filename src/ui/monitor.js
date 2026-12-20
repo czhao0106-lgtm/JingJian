@@ -67,7 +67,7 @@ function initRenderer() {
     depth: false,
     powerPreference: 'high-performance',
   })
-  if (!gl) throw new Error('当前窗口无法使用 WebGL 2。请确认本机显卡驱动并重新启动应用。')
+  if (!gl) throw new Error(tx('当前窗口无法使用 WebGL 2。请确认本机显卡驱动并重新启动应用。'))
   function compile(kind, source) {
     const shader = gl.createShader(kind)
     gl.shaderSource(shader, source)
@@ -503,7 +503,7 @@ screenEl.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   pause()
   rendererReady = false
-  toast('监看器正在重新连接显卡')
+  toast(tx('监看器正在重新连接显卡'))
 })
 screenEl.addEventListener('webglcontextrestored', () => {
   initRenderer()

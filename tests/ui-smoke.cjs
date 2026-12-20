@@ -141,15 +141,37 @@ async function main() {
             fs.mkdirSync(screens, { recursive: true })
             await pg.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
         }
+        let preferredLanguage = 'zh'
         let notice = null,
             copied = '',
             packs = 0
         await pg.exposeFunction('bridge', async (msg) => {
             logs.push(msg.cmd)
             switch (msg.cmd) {
+                case 'home':
+                    return { recent: [], draft: false }
+                case 'drop':
+                    assert.equal(msg.fromHome, true)
+                    assert.equal(msg.mode, 'bin')
+                    assert.deepEqual(msg.filenames, ['sample.mp4'])
+                    return {
+                        assets: [asset],
+                        project: original,
+                        luts: {},
+                        recent: [],
+                        mode: 'bin',
+                        dirty: true,
+                        projectFile: null,
+                    }
+                case 'language':
+                    assert(['en', 'zh'].includes(msg.value))
+                    preferredLanguage = msg.value
+                    return true
                 case 'init':
                     return {
+                        language: preferredLanguage,
                         defaults: original.state,
+                        formats: JSON.parse(run('formats')),
                         cliPath: cli,
                         recent: [],
                         draft: false,
@@ -162,6 +184,8 @@ async function main() {
                             mode: 'project',
                         },
                     }
+                case 'poster':
+                    return asset.timeline.strip
                 case 'grid':
                     return { n: 2, data: gridData }
                 case 'monitor':
@@ -170,6 +194,10 @@ async function main() {
                     copied = msg.text
                     return true
                 case 'pack':
+                    // The assistant must work from the script and project actually handed off.
+                    write('handed-off.jjp', msg.project)
+                    plan.base = JSON.parse(run('brief', 'handed-off.jjp')).base
+                    write('proposal.json', plan)
                     packs++
                     return { path: file('demo.zip') }
                 case 'incoming':
@@ -208,6 +236,11 @@ async function main() {
             window.chrome ??= {}
             window.chrome.webview = {
                 addEventListener: feed.addEventListener.bind(feed),
+                postMessageWithAdditionalObjects: (msg, files) =>
+                    window.chrome.webview.postMessage({
+                        ...msg,
+                        filenames: Array.from(files, (f) => f.name),
+                    }),
                 postMessage: async (msg) => {
                     if (!msg.id) return
                     const data = { id: msg.id }
@@ -225,10 +258,64 @@ async function main() {
             await pg.waitForFunction(() => appReady && rendererReady && !!blankDoc)
             const click = (css) => pg.locator(css).first().click()
             const act = () => click('#content .dialogBottom .primary')
+            assert.equal(await pg.evaluate(() => document.documentElement.lang), 'zh-CN')
+            await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'en')
+            assert.equal((await pg.innerText('#assistantBtn')).trim(), 'AI assistant')
+            const untranslated = await pg.evaluate(() => {
+                const placeholders = (text) => (text.match(/\{\d+\}/g) || []).sort().join(' ')
+                const failures = []
+                for (const [source, text] of Object.entries(english)) {
+                    if (
+                        !text.trim() ||
+                        /[\u3400-\u9FFF]/.test(text) ||
+                        placeholders(source) !== placeholders(text)
+                    )
+                        failures.push(source)
+                }
+                for (const node of document.querySelectorAll(
+                    'button, option, [title], [aria-label], [placeholder]'
+                )) {
+                    if (node.dataset.cmd === 'language') continue
+                    const labels = ['aria-label', 'placeholder', 'title'].map(
+                        (k) => node.getAttribute(k) || ''
+                    )
+                    if (node.matches('button, option')) labels.push(node.textContent)
+                    failures.push(...labels.filter((label) => /[\u3400-\u9FFF]/.test(label)))
+                }
+                return [...new Set(failures)]
+            })
+            assert.deepEqual(untranslated, [])
+            await pg.keyboard.press('F1')
+            await pg.waitForFunction(() => el('modal').open)
+            assert.match(await pg.innerText('#content'), /Describe the look you want/)
+            assert.doesNotMatch(await pg.innerText('#content'), /[\u3400-\u9FFF]/)
+            await click('#dismiss')
             await click('#assistantBtn')
-            await pg.locator('#aiScript').fill('先试剪 3 秒，保留环境声。')
+            assert.equal(await pg.innerText('#content .dialogBottom .primary'), 'Copy instructions')
+            await shot('handoff-en')
+            await click('#dismiss')
+            await pg.reload()
+            await pg.waitForFunction(() => appReady && !!blankDoc && uiLanguage === 'en')
+            assert.equal((await pg.innerText('#selection')).trim(), 'Timeline empty')
+            await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'zh')
+            await click('#assistantBtn')
+            await pg.locator('#aiScript').fill('暖一点。')
+            await pg.setInputFiles('#scriptFileInput', {
+                name: '脚本.txt',
+                mimeType: 'text/plain',
+                buffer: Buffer.from('先试剪 3 秒，保留环境声。'),
+            })
+            await pg.waitForFunction(() => el('aiScript').value.includes('3 秒'))
+            assert.match(await pg.inputValue('#aiScript'), /暖一点。\n\n先试剪/)
+            await pg.evaluate(async () => {
+                await acceptDrop([new File(['窗外保留细节。'], '脚本.md')])
+            })
+            assert.match(await pg.inputValue('#aiScript'), /窗外保留细节。/)
             await act()
             await pg.waitForFunction(() => !el('modal').open)
+            assert(await pg.evaluate(() => blankDoc.script.includes('窗外保留细节')))
             assert(copied.includes('8 版') && copied.includes('stage') && copied.includes('3 秒'))
             await click('#assistantBtn')
             await click('[data-method="pack"]')
@@ -296,6 +383,21 @@ async function main() {
                 switchTab('color')
             })
             await shot('editor')
+            await click('[data-cmd="video"]')
+            assert.equal(await pg.inputValue('#codec'), 'mp4')
+            await pg.selectOption('#codec', 'm4v')
+            await click('#includeMix')
+            assert.match(await pg.innerText('#renderInfo'), /无声/)
+            await click('#goAudio')
+            assert.equal(await pg.inputValue('#codec'), 'wav')
+            await pg.selectOption('#codec', 'mp3')
+            assert.equal(await pg.isVisible('#edge'), false)
+            assert.match(await pg.innerText('#renderInfo'), /256 kbps/)
+            await shot('audio')
+            await click('#goVideo')
+            assert.equal(await pg.inputValue('#codec'), 'm4v')
+            await shot('export')
+            await click('#dismiss')
             await pg.evaluate(() => togglePlay())
             await pg.waitForFunction(() => current > 0.68)
             await pg.evaluate(() => {
@@ -396,6 +498,67 @@ async function main() {
                     () => dirty && P.look.temperature === -12 && P.manualLook.includes('temperature')
                 )
             )
+            // Locale changes redraw controls without editing the document or touching user text.
+            const stateBefore = () =>
+                pg.evaluate(() => [
+                    JSON.stringify(P),
+                    current,
+                    dirty,
+                    undos.length,
+                    redos.length,
+                    scriptDraft,
+                    editingLook(),
+                ])
+            const beforeLocale = await stateBefore()
+            await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'en')
+            assert.deepEqual(await stateBefore(), beforeLocale)
+            assert.equal(
+                await pg.evaluate(() => tx`助手 · ${'重做 {1} <视频>'}  ${25}%`),
+                'Assistant · 重做 {1} <视频>  25%'
+            )
+            assert.match(await pg.innerText('#panel'), /Project look/)
+            const warning = await pg.evaluate(() => {
+                const c = clip(),
+                    original = c.transfer
+                c.transfer = 'smpte2084'
+                updateControls()
+                const label = el('sourceWarning').textContent
+                c.transfer = original
+                updateControls()
+                return label
+            })
+            assert.match(warning, /HDR metadata detected/)
+
+            await shot('editor-en')
+            await click('[data-cmd="video"]')
+            assert.match(await pg.innerText('#content'), /Include audio/)
+            await click('#goAudio')
+            assert.match(await pg.innerText('#content'), /48 kHz · Stereo/)
+            await shot('export-en')
+            await click('#dismiss')
+            await pg.setViewportSize({ width: 960, height: 610 })
+            for (const width of [960, 1120, 1260, 1261, 1440]) {
+                await pg.setViewportSize({ width, height: 610 })
+                assert(
+                    await pg.evaluate(
+                        () =>
+                            Math.ceil(el('compare').getBoundingClientRect().right) <=
+                            Math.floor(el('gridBtn').getBoundingClientRect().left)
+                    ),
+                    'viewer controls overlap at ' + width
+                )
+            }
+            await pg.setViewportSize({ width: 960, height: 610 })
+            await shot('compact-en')
+            for (const tab of ['color', 'area', 'cut', 'log']) {
+                await pg.evaluate((t) => switchTab(t), tab)
+                await shot('compact-' + tab)
+            }
+            await pg.evaluate(() => switchTab('color'))
+            await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'zh')
+            assert.equal(await pg.evaluate(() => P.look.temperature), -12)
             // The undo budget accounts for detached proposal histories and shares ordinary snapshots.
             const limits = await pg.evaluate(() => {
                 const stack = []
@@ -410,10 +573,19 @@ async function main() {
             })
             assert.deepEqual(limits, [72, 1, 1])
             // Simulate 500 referenced files in the bin after multiple imports.
+            await pg.setViewportSize({ width: 1440, height: 900 })
             const large = await pg.evaluate(() => {
                 const a = asset(P.bin[0].source)
-                for (let i = 1; i < 500; i++)
-                    P.bin.push({ ...P.bin[0], id: iid(), source: 'media-' + i + '.mp4' })
+                for (let i = 1; i < 500; i++) {
+                    const path = 'media-' + i + '.mp4'
+                    P.bin.push({ ...P.bin[0], id: iid(), source: path, sourceName: path })
+                    media.set(path, {
+                        meta: { ...a.meta, path },
+                        timeline: { strip: '', count: 0, lazyPoster: true, wave: [] },
+                    })
+                }
+                toggleBin(true)
+                paintLibrary()
                 let rejected = false
                 try {
                     assertCapacity([{ meta: { ...a.meta, path: 'new-501.mp4' } }])
@@ -421,17 +593,81 @@ async function main() {
                     rejected = e.message.includes('500')
                 }
                 assertCapacity([a])
-                P.bin.splice(1)
                 clearTimeout(draftTimer)
                 return rejected
             })
             assert(large)
+            await pg.waitForFunction(() => document.querySelector('#binGrid [data-binx="1"] .poster'))
+            assert.equal(await pg.locator('#binGrid [data-binx="499"] .poster').count(), 0)
+            await pg.evaluate(() => {
+                el('binGrid').scrollTop = el('binGrid').scrollHeight
+            })
+            await pg.waitForFunction(() => document.querySelector('#binGrid [data-binx="499"] .poster'))
+            const posters = logs.filter((action) => action === 'poster').length
+            assert(posters >= 2 && posters < 65, 'Only visible or neighboring items need decoding')
+            await pg.evaluate(() => {
+                for (const item of P.bin.splice(1)) media.delete(item.source)
+                paintLibrary()
+            })
+            const versions = await pg.evaluate(() => P.versions.length + 1)
+            await click('[data-cmd="startPage"]')
+            await click('#content [data-act="1"]')
+            await pg.waitForFunction(() => !currentDoc() && !el('startPage').hidden)
+            await click('#homeLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'en')
+            await shot('home-en')
+            assert.equal(await pg.innerText('h1'), 'AI color grading')
+            // Drop media and script together. Do not show a project wizard or decode the script.
+            const beforeDrop = logs.length
+            const twoScripts = await pg.evaluate(async () => {
+                try {
+                    await acceptDrop([new File(['a'], 'a.txt'), new File(['b'], 'b.vtt')])
+                } catch (error) {
+                    return error.message
+                }
+                return ''
+            })
+            assert.match(twoScripts, /one script/)
+            assert.equal(logs.length, beforeDrop)
+            await pg.evaluate(() => {
+                const media = new File(['video'], 'sample.mp4')
+                const script = new File(['保留青色。{0}'], 'notes.srt')
+                guarded(() => acceptDrop([media, script]))
+            })
+            await pg.waitForFunction(
+                () => blankDoc && !projectFile && el('aiScript')?.value === '保留青色。{0}'
+            )
+            assert.equal(await pg.evaluate(() => blankDoc.script), '保留青色。{0}')
+            assert.equal(logs.slice(beforeDrop).includes('createProject'), false)
+            assert(
+                await pg.evaluate(() => {
+                    const script = el('aiScript')
+                    return (
+                        script.selectionStart === script.value.length &&
+                        script.selectionEnd === script.value.length
+                    )
+                })
+            )
+            await pg.keyboard.insertText(' 保留反光。')
+            assert.equal(await pg.inputValue('#aiScript'), '保留青色。{0} 保留反光。')
+            await click('[data-method="local"]')
+            copied = ''
+            await act()
+            await pg.waitForFunction(() => !el('modal').open && !dirty && !!projectFile)
+            await pg.waitForFunction(() => !el('toast').hidden && el('toast').innerText.includes('Copied'))
+            assert(
+                copied.includes('--lang en') &&
+                    copied.includes('保留青色。{0} 保留反光。') &&
+                    copied.includes('versions')
+            )
+            assert(copied.includes('Prioritize color grading') && !copied.includes('调色优先'))
             assert.deepEqual(errors, [])
             console.log(
                 'PASS-UI',
                 JSON.stringify({
                     commands: logs.length,
-                    versions: await pg.evaluate(() => P.versions.length + 1),
+                    posters,
+                    versions,
                 })
             )
         } catch (e) {
