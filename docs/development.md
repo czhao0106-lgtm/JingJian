@@ -1,5 +1,30 @@
 # 开发指南
 
+## 构建
+
+目标为 Windows 10/11 x64。需要 Visual Studio 2022 或更新版本的 x64 桌面 C++ 工具、MSBuild、Roslyn、.NET Framework 4.8 桌面开发组件。编译本身不需要联网。`-CheckJavaScript` 使用 Node.js。媒体测试依赖 PATH 中的 FFmpeg 与 ffprobe。扩展测试依赖 Python 3.9+ 和可选的 Playwright，仅用于开发。
+
+~~~powershell
+.\build.ps1 -CheckJavaScript -TestSetup
+.\tests\Test-Media.ps1
+python -X utf8 .\tests\test_assistant.py
+.\tools\Pack.ps1 -SkipBuild
+.\tools\Pack.ps1 -SourceOnly
+~~~
+
+`build.cmd` 调用同一构建脚本。默认输出 `app\镜笺.exe`、`app\engine\jingjian-cli.exe`、`app\engine\JingJianPixels.dll` 和根目录的 `Setup.exe`。使用 `-TestWindow` 单独构建窗口测试，正式程序不包含测试控制器。完整步骤见 [验证清单](validation.md)。
+
+`build.ps1` 明确列出 C# 文件、校验 WebView2 SDK 固定摘要，并从 `src/ui` 嵌入本地前端资源。桌面程序内含命令行和像素引擎。若旁边的 `engine\jingjian-cli.exe` 和内嵌版本相同，交接说明优先使用此固定路径。安装器和运行程序互相独立，均不需要在线包管理器。
+
+## 一次迭代怎么做
+
+1. 以当前主分支为基线，为一项需求单开分支。先复现，再补测试。提交里说明使用场景、兼容性和验证结果。
+2. 兼容增加字段须有旧工程默认值。破坏性变更引入新格式并保留旧格式读取器。`jingjian/1` 为本地工程，`jingjian/brief-1` 为对外清单，`jingjian/plan-1` 为受限增量。不要直接把工程模型当作聊天接口。
+3. 修改交接时核对 `src/Assist.cs`、`Brief.cs`、`Plan.cs`、`StudioAssist.cs` 和 `skills/jingjian`。`schema` 命令、桌面和交接包使用同一份嵌入的 Schema。编号、素材时长、剪辑起点和手调冲突仍由应用验证。
+4. 修改默认版数时同步检查 `Project.NormalizeVersions`、`src/ui/versions.js`、Skill、协议和测试。记住内部快照与磁盘文件是两件事。预览不落盘修改原工程。
+5. 打包前更新 `AssistantCli.Version`、程序集版本、安装器标题、启动页、测试预期、变更记录与打包版本。附加的预览后缀只用于分发文件名。
+6. 调整 `tools/Pack.ps1` 的文件清单，确保新来源文件和声明进入源码包，用户包只包含运行与接入所需内容。安装器目标文件清单在 `tools/Setup.cs`。公开发布前检查源代码、提交记录、截图、凭据和授权。打包与发布是分开的步骤。
+
 ## 从哪里开始改
 
 | 想修改的部分 | 入口 | 配套代码 |
@@ -10,6 +35,10 @@
 | 时间线、原声与独立声音 | `src/ui/timeline.js`、`playback.js` | `Sequence.cs`、`Render.cs` |
 | 调色与 LUT | `src/Color.cs`、`Lut.cs` | `ui/panels.js`、`monitor.js` |
 | 局部遮罩与关键帧 | `src/ui/area.js`、`keyframes.js`、`animated-mask.js` | `Sequence.cs`、`Pixels.cs`、`native/Pixels.cpp` |
+| 助手入口、交接与接收 | `src/ui/assistant.js`、`src/StudioAssist.cs` | `Assist.cs`、`Plan.cs`、`Brief.cs`、`skills/jingjian` |
+| 原版和轮换 | `src/Assist.cs`、`src/ui/versions.js` | `Sequence.cs`、`projects.js`、`details.js` |
+| 代理与缓存 | `src/ScreenBank.cs`、`src/ui/previews.js` | `Files.cs`、`StudioAssist.cs`、`playback.js` |
+| 安装与回退 | `tools/Setup.cs` | `tests/SetupCheck.cs` |
 | 参数、版本、过程回看 | `src/Model.cs`、`src/ui/details.js`、`projects.js` | `Report.cs` |
 | 命令行 | `src/Cli.cs` | 图形界面和命令行共用工程模型与渲染器 |
 | 图标和打包 | `tools/Brand.cs`、`build.ps1`、`tools/Pack.ps1` | `src/assets`、`src/ui/logo.png` |
