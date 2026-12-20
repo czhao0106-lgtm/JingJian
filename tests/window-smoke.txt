@@ -1,0 +1,36 @@
+until !currentDoc()&&!el('startPage').hidden
+js (el('startNew').click(),true)
+until !!el('createName')
+js (el('createName').value='FIXTURE',el('createSize').value='custom:1080:1920',el('createFps').value='25',el('content').querySelector('.primary').click(),true)
+until !!blankDoc
+drop FIXTURE.mp4|FIXTURE.wav
+until library().length===2&&!P&&dirty
+js (saveProject(),true)
+until !busyCount&&!dirty
+js (toStartPage(),true)
+until !currentDoc()
+js (el('recentList').querySelector('button').click(),true)
+until !!blankDoc&&library().length===2
+js (previewSource(library().find(a=>a.sourceName.endsWith('.mp4'))),true)
+until srcEntry&&el('srcVideo').readyState>=2
+js (el('srcVideo').currentTime=.5,true)
+wait 130
+js (document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true})),el('srcVideo').currentTime=3.5,true)
+wait 130
+js (document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true})),libraryCommand('srcAdd'),true)
+until P&&video&&video.readyState>=2&&Math.abs(total()-3)<.001
+js (switchTab('area'),startShape('rect'),drawing={points:shapePoints([.3,.14],[.55,.5],'rect')},endShape(),el('keySwitch').click(),go(2),true)
+wait 180
+js (applyBinding(bindings.findIndex(b=>b.key==='opacity'),50,true),go(1),true)
+until region().keys.length===2 && Math.abs(maskAt(region()).opacity-75)<.01
+js (placeMedia(library().filter(a=>a.sourceName.endsWith('.wav'))),true)
+until P.sounds.length===1&&!busyCount
+js (saveProject(),true)
+until !busyCount&&!dirty
+js (toStartPage(),true)
+until !currentDoc()
+js (el('recentList').querySelector('button').click(),true)
+until P&&P.sounds.length===1&&video&&video.readyState>=2&&!updateQueue
+js (switchTab('area'),go(1),true)
+wait 300
+js Math.abs(maskAt(region()).opacity-75)<.01&&P.clips.length===1&&P.bin.length===2&&P.fps==='25'&&outputSize().join('x')==='1080x1920'&&gl.getError()===0&&errs.length===0?'PASS-WINDOW':'FAIL'

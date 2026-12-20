@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src https://media.jingjian.invalid; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>镜笺</title>
+    <link rel="stylesheet" href="skin.css" />
+    <link rel="stylesheet" href="keyframes.css" />
+    <link rel="stylesheet" href="workspace.css" />
+  </head>
+  <body class="at-home">
+    <section id="startPage" aria-label="镜笺首页">
+      <div class="welcome">
+        <div class="welcomeTools">
+          <div class="brand"><img src="logo.png" alt="" /><strong>镜笺</strong><span>JINGJIAN</span></div>
+          <div class="tools">
+            <button class="flat" data-cmd="folders"><i data-icon="settings"></i>存储设置</button
+            ><button class="flat" data-cmd="help"><i data-icon="help-circle"></i>使用说明</button>
+          </div>
+        </div>
+        <div class="welcomeMain">
+          <div class="welcomeActions">
+            <div class="welcomeArt" aria-hidden="true">
+              <svg viewBox="0 0 340 142" id="ribbons" fill="none"></svg>
+            </div>
+            <h1>调色与剪辑</h1>
+            <button class="primary" data-cmd="create" id="startNew">
+              <i data-icon="plus"></i>新建工程<kbd>Ctrl N</kbd>
+            </button>
+            <button class="subtle" data-cmd="project">
+              <i data-icon="folder-open"></i>打开工程<kbd>Ctrl O</kbd>
+            </button>
+          </div>
+          <div class="welcomeFiles">
+            <div class="welcomeHeading">
+              <h2>最近工程</h2>
+              <button class="flat" id="recoverLast" data-cmd="recover" hidden>
+                <i data-icon="history"></i>恢复草稿
+              </button>
+            </div>
+            <div id="recentList"></div>
+            <button class="flat homeDrop" id="homeDrop" data-cmd="importStart">
+              <i data-icon="files"></i><span>拖入视频或音频，新建工程并导入素材箱</span>
+            </button>
+          </div>
+        </div>
+        <div class="welcomeFoot">
+          <span><i data-icon="device-floppy"></i>工程保存在本机，素材按原路径引用</span
+          ><span class="numeric">v2.0</span>
+        </div>
+      </div>
+    </section>
+    <header id="filebar">
+      <button class="brand flat" data-cmd="startPage" title="返回首页">
+        <img src="logo.png" alt="" /><strong>镜笺</strong>
+      </button>
+      <div class="file-actions">
+        <div class="group">
+          <button data-cmd="binToggle" id="binToggle" class="subtle" title="显示或收起素材箱  B">
+            <i data-icon="folders"></i>素材箱</button
+          ><button id="fileMenu" data-cmd="fileMenu" class="subtle ib" title="工程与最近文件">
+            <i data-icon="chevron-down"></i>
+          </button>
+        </div>
+        <button data-cmd="save" class="flat needs" title="保存工程  Ctrl+S">
+          <i data-icon="device-floppy"></i><span>保存工程</span>
+        </button>
+        <span class="divider"></span>
+        <button id="undo" data-cmd="undo" class="flat ib" title="撤销  Ctrl+Z">
+          <i data-icon="arrow-back-up"></i>
+        </button>
+        <button id="redo" data-cmd="redo" class="flat ib" title="重做  Ctrl+Y">
+          <i data-icon="arrow-forward-up"></i>
+        </button>
+      </div>
+      <button data-cmd="rename" id="projectLabel" class="flat needs" title="修改工程名与版本">
+        <b id="projectName">未命名工程</b><span id="projectVersion"></span><span id="dirty" hidden></span
+        ><i data-icon="pencil"></i>
+      </button>
+      <div class="file-actions">
+        <button class="flat ib" data-cmd="folders" title="存储设置"><i data-icon="settings"></i></button>
+        <button class="flat ib" data-cmd="help" title="使用说明与快捷键  F1">
+          <i data-icon="help-circle"></i>
+        </button>
+        <button
+          class="subtle"
+          id="deliveryFolder"
+          data-cmd="deliveryFolder"
+          title="在资源管理器打开成片保存目录"
+        >
+          <i data-icon="folder-open"></i>成片目录
+        </button>
+        <div class="group">
+          <button class="primary needs" data-cmd="video"><i data-icon="file-export"></i>导出视频</button
+          ><button class="primary ib needs" id="exportMenu" data-cmd="exportMenu" title="导出静帧或 LUT">
+            <i data-icon="chevron-down"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section id="libraryPane" aria-label="素材箱">
+        <div class="libraryTop">
+          <b>素材箱 <span class="numeric" id="binCount">0</span></b>
+          <div class="tools">
+            <button class="flat ib" data-cmd="binView" id="binView" title="切换缩略图或列表">
+              <i data-icon="grid-3x3"></i>
+            </button>
+            <button class="flat ib" data-cmd="binToggle" title="收起素材箱  B"><i data-icon="x"></i></button>
+          </div>
+        </div>
+        <div class="importBar">
+          <button class="primary" data-cmd="importBin"><i data-icon="plus"></i>导入素材</button
+          ><button class="subtle ib" data-cmd="importFolder" title="导入整个文件夹">
+            <i data-icon="folder-open"></i>
+          </button>
+        </div>
+        <div class="findMedia">
+          <input
+            type="text"
+            id="findMedia"
+            placeholder="搜索素材"
+            autocomplete="off"
+            aria-label="搜索素材"
+          /><select id="binType" aria-label="素材类别">
+            <option value="all">全部</option>
+            <option value="video">视频</option>
+            <option value="audio">声音</option>
+            <option value="favorite">收藏</option>
+            <option value="unused">未使用</option>
+          </select>
+        </div>
+        <div
+          id="binGrid"
+          tabindex="0"
+          role="listbox"
+          aria-label="已导入素材"
+          aria-multiselectable="true"
+        ></div>
+        <div class="binBottom">
+          <div id="binHint"></div>
+          <div class="binButtons">
+            <button class="subtle" id="previewBin" data-cmd="previewBin">预览裁切</button
+            ><button class="subtle" id="appendBin" data-cmd="appendBin">
+              <i data-icon="plus"></i>加入时间线
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="monitor">
+        <div id="viewerBar" class="toolbar">
+          <button class="flat needs" id="sourceLabel" data-cmd="info" title="当前素材信息">
+            <i data-icon="movie"></i><b id="sourceName">监看</b><span id="sourceInfo"></span>
+          </button>
+          <div id="compare" class="choices">
+            <button data-mode="original" title="保留构图，显示原始色彩">原色</button
+            ><button data-mode="split" class="selected" title="拖动分界线  C">
+              <i data-icon="columns-2"></i>划像</button
+            ><button data-mode="graded">调色后</button>
+          </div>
+          <div class="tools">
+            <button class="flat ib needs" data-cmd="grid" id="gridBtn" title="三分构图线  G">
+              <i data-icon="grid-3x3"></i>
+            </button>
+            <button class="flat ib needs" data-cmd="proof" title="用原片检查成片画质">
+              <i data-icon="zoom-in-area"></i>
+            </button>
+            <button class="flat ib needs" data-cmd="focus" id="focusBtn" title="放大监看  F">
+              <i data-icon="maximize"></i>
+            </button>
+          </div>
+        </div>
+        <div id="stage">
+          <div id="empty" hidden>
+            <i data-icon="video-plus"></i>
+            <h1>时间线还是空的</h1>
+            <p>拖入素材，双击预览并标记入点和出点。</p>
+            <div><button data-cmd="importBin" class="subtle">选择素材</button></div>
+          </div>
+          <div id="sourceDesk" hidden>
+            <div id="sourceTop">
+              <b>源素材</b><span id="srcName"></span
+              ><button class="flat ib" title="返回时间线  Esc" data-cmd="sourceClose">
+                <i data-icon="x"></i>
+              </button>
+            </div>
+            <div class="srcViewer">
+              <video id="srcVideo" crossorigin="anonymous" playsinline></video>
+              <div id="srcWave" hidden>
+                <i data-icon="music"></i><canvas id="wavePreview" width="700" height="100"></canvas>
+              </div>
+            </div>
+            <div id="sourceRange">
+              <div id="sourceStrip">
+                <div id="selectedSource">
+                  <i id="dragIn" title="拖动入点"></i><i id="dragOut" title="拖动出点"></i>
+                </div>
+                <b id="sourceNeedle"></b>
+              </div>
+              <div class="srcClock"><span id="srcCurrent"></span><span id="srcLength"></span></div>
+            </div>
+            <div class="srcActions">
+              <button id="srcPlay" class="flat ib" title="播放所选范围  空格" data-cmd="srcPlay">
+                <i data-icon="player-play"></i></button
+              ><button class="subtle" data-cmd="srcIn" title="设入点  I">入点 I</button
+              ><button class="subtle" data-cmd="srcOut" title="设出点  O">出点 O</button
+              ><button class="flat ib" data-cmd="srcReset" title="恢复整段">
+                <i data-icon="rotate-2"></i></button
+              ><button class="primary" data-cmd="srcAdd">加入时间线</button>
+            </div>
+          </div>
+          <div id="surface" hidden>
+            <canvas id="screen"></canvas>
+            <div id="thirds" hidden></div>
+            <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div id="leftTag" class="tag">原色</div>
+            <div id="rightTag" class="tag">调色后</div>
+            <div
+              id="wipe"
+              role="slider"
+              tabindex="0"
+              aria-label="划像位置"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="38"
+            >
+              <span><i data-icon="arrows-move-horizontal"></i></span>
+            </div>
+          </div>
+          <div id="drawHint" hidden></div>
+          <div id="sourceWarning" hidden></div>
+        </div>
+        <div class="toolbar" id="transport">
+          <div class="tools timebox">
+            <button class="flat" data-cmd="seek" id="clock" title="输入时间跳转">00:00.000</button
+            ><span>/</span><span id="total">00:00.000</span>
+          </div>
+          <div class="tools shuttle">
+            <button data-cmd="home" class="flat ib" title="回到开头  Home">
+              <i data-icon="player-skip-back"></i>
+            </button>
+            <button data-cmd="prev" class="flat ib" title="上一帧  ←">
+              <i data-icon="player-track-prev"></i>
+            </button>
+            <button data-cmd="play" id="play" class="ib" title="播放 / 暂停  空格">
+              <i data-icon="player-play"></i>
+            </button>
+            <button data-cmd="next" class="flat ib" title="下一帧  →">
+              <i data-icon="player-track-next"></i>
+            </button>
+            <button data-cmd="end" class="flat ib" title="到结尾  End">
+              <i data-icon="player-skip-forward"></i>
+            </button>
+          </div>
+          <div class="tools">
+            <button id="rate" class="flat numeric" data-cmd="rate" title="设置所选视频片段的速度">
+              1.0×
+            </button>
+            <button id="loop" data-cmd="loop" class="flat ib" title="循环播放">
+              <i data-icon="repeat"></i>
+            </button>
+            <button id="mute" data-cmd="mute" class="flat ib" title="预览静音，不影响导出">
+              <i data-icon="volume"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <nav id="tabs">
+          <button data-tab="color" class="selected"><i data-icon="adjustments-horizontal"></i>调色</button>
+          <button data-tab="area"><i data-icon="lasso"></i>选区</button>
+          <button data-tab="cut"><i data-icon="scissors"></i>剪辑</button>
+          <button data-tab="log"><i data-icon="history"></i>记录</button>
+        </nav>
+        <div id="inspector">
+          <section id="scopes">
+            <div class="sectionTitle">
+              <div class="tools"><i data-icon="chart-histogram"></i><b id="scopeTitle">直方图</b></div>
+              <div class="tools">
+                <button data-scope="hist" class="flat selected">RGB</button
+                ><button data-scope="wave" class="flat">波形</button
+                ><button data-scope="vector" class="flat">矢量</button
+                ><button class="ib flat" data-cmd="scopeFold" title="收起或展开示波器">
+                  <i data-icon="chevron-up"></i>
+                </button>
+              </div>
+            </div>
+            <canvas id="scope" width="720" height="180"></canvas>
+          </section>
+          <div id="panel"></div>
+        </div>
+      </aside>
+      <section id="timeline">
+        <div class="toolbar" id="cutbar">
+          <div class="tools">
+            <button data-cmd="append" id="appendBtn" class="subtle" title="批量导入视频或声音到素材箱">
+              <i data-icon="plus"></i>导入素材
+            </button>
+            <button data-cmd="sound" title="添加独立音轨" class="flat">
+              <i data-icon="music-plus"></i>声音
+            </button>
+            <span class="divider"></span>
+            <button class="flat needs" data-cmd="split" title="在播放头处分割所选片段  S">
+              <i data-icon="scissors"></i>分割
+            </button>
+            <button class="flat needs" data-cmd="detach" title="把当前视频原声提取到独立轨道">
+              <i data-icon="unlink"></i><span id="detachText">分离原声</span>
+            </button>
+            <button class="flat ib needs" data-cmd="remove" title="删除选中片段  Delete">
+              <i data-icon="trash"></i>
+            </button>
+            <button class="flat ib needs" data-cmd="mark" title="添加时间点意见  M">
+              <i data-icon="flag-3"></i>
+            </button>
+          </div>
+          <div class="tools">
+            <button data-cmd="in" class="flat" title="设为入点  I">入点 <kbd>I</kbd></button>
+            <button data-cmd="out" class="flat" title="设为出点  O">出点 <kbd>O</kbd></button>
+            <span class="divider"></span>
+            <button id="zoomLess" data-cmd="zoomLess" class="flat ib" title="缩短时间线">
+              <i data-icon="minus"></i>
+            </button>
+            <input
+              id="timelineZoom"
+              aria-label="时间线缩放"
+              type="range"
+              min="1"
+              max="12"
+              step=".25"
+              value="1"
+            />
+            <button data-cmd="zoomMore" class="flat ib" title="拉长时间线"><i data-icon="plus"></i></button>
+            <button data-cmd="fitTime" class="flat ib" title="适配窗口">
+              <i data-icon="arrows-horizontal"></i>
+            </button>
+          </div>
+        </div>
+        <div id="trackWrap">
+          <div id="blankTrack" hidden>
+            <span>V1</span>
+            <div>从素材箱拖到这里，开始剪辑</div>
+          </div>
+          <div id="insertGuide" hidden></div>
+          <div id="trackLabels"></div>
+          <div id="trackScroll">
+            <div id="trackInner">
+              <canvas id="ruler"></canvas>
+              <div id="markers"></div>
+              <div id="keyMarks"></div>
+              <div id="lanes"></div>
+              <div id="playhead"><span></span></div>
+            </div>
+          </div>
+        </div>
+        <div id="trackStatus"><span id="selection"></span><span id="statusLabel">本地编辑</span></div>
+      </section>
+    </main>
+    <div id="menu" hidden></div>
+    <div id="toast" hidden role="status"></div>
+    <div id="dropzone" hidden>
+      <div><i data-icon="files"></i><strong>松开导入素材箱</strong><span>工程文件会在这里打开</span></div>
+    </div>
+    <dialog id="modal"><div id="content"></div></dialog>
+    <dialog id="busy">
+      <div class="busyText"><strong id="busyTitle">正在处理</strong><span id="percent"></span></div>
+      <div id="progress"><div></div></div>
+      <div class="busyText"><span id="busyLabel">准备中</span><button id="cancelJob">取消</button></div>
+    </dialog>
+    <div id="players"></div>
+    <script src="icons.js"></script>
+    <script src="core.js"></script>
+    <script src="monitor.js"></script>
+    <script src="area.js"></script>
+    <script src="keyframes.js"></script>
+    <script src="animated-mask.js"></script>
+    <script src="playback.js"></script>
+    <script src="timeline.js"></script>
+    <script src="panels.js"></script>
+    <script src="details.js"></script>
+    <script src="projects.js"></script>
+    <script src="workspace.js"></script>
+    <script src="library.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

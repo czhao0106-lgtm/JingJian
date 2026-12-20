@@ -1,0 +1,123 @@
+.keyRead,
+.keyActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.keyRead {
+  justify-content: space-between;
+  margin: 3px 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.keyRead .numeric {
+  color: var(--accent);
+}
+.keyActions button.subtle {
+  flex: 1;
+  height: 29px;
+  font-size: 12px;
+}
+.keyActions select {
+  width: 93px;
+  height: 29px;
+  font-size: 12px;
+}
+#keyRail {
+  position: relative;
+  height: 28px;
+  margin: 0 8px 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+#keyRail:before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  width: 100%;
+  height: 3px;
+  border-radius: 4px;
+  background: #44494c;
+}
+#keyRail:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(to right, #51575e 0 1px, transparent 1px 5%);
+}
+#keyRail i {
+  position: absolute;
+  top: 3px;
+  height: 23px;
+  width: 1px;
+  background: #ecfff9;
+  box-shadow: 0 0 3px #000;
+  pointer-events: none;
+  z-index: 2;
+}
+#keyRail i:before {
+  position: absolute;
+  top: 0;
+  left: -3px;
+  content: '';
+  border: 4px solid transparent;
+  border-top-color: #fff;
+}
+#keyMarks {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  right: 0;
+  height: 13px;
+  z-index: 5;
+  pointer-events: none;
+}
+#keyMarks button,
+#keyTicks button,
+#keySwitch span {
+  padding: 0;
+  min-height: 0;
+  width: 11px;
+  height: 11px;
+  border: 1px solid #91f7ce;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: #21382f;
+  pointer-events: auto;
+}
+#keyMarks button,
+#keyTicks button {
+  position: absolute;
+  top: 50%;
+  margin: -5px 0 0 -5px;
+  cursor: ew-resize;
+  box-shadow: 0 0 0 1.3px #09251e;
+  touch-action: none;
+}
+#keyMarks button.here,
+#keyTicks button.here,
+#keyMarks button:hover,
+#keyTicks button:hover,
+#keySwitch.selected span {
+  background: #86edc5;
+  z-index: 2;
+}
+#keySwitch {
+  width: 29px;
+}
+.keyGroup .tools {
+  gap: 1px;
+}
+.keyGroup .hint {
+  margin: 7px 0 0;
+}
+.keyGroup .sectionBody {
+  padding-top: 2px;
+}
+.keyGroup .sectionTitle b {
+  color: var(--accent);
+}
