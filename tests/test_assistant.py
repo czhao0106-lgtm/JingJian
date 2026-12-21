@@ -608,6 +608,43 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("检测到 HDR", original["assets"][0]["warning"])
         self.assertIn("HDR metadata detected", english["assets"][0]["warning"])
 
+    def test_12_web_guide_templates(self):
+        """Read both text attachments as a web assistant would, then open each result."""
+        previous = None
+        for code, attachment in (("zh", "镜笺说明.txt"), ("en", "JingJian-Web.txt")):
+            with self.subTest(language=code):
+                guide = (ROOT / attachment).read_text(encoding="utf-8-sig")
+                start = guide.index("\n{\n") + 1
+                p, _ = json.JSONDecoder().raw_decode(guide[start:])
+                self.assertEqual(p["format"], "jingjian/1")
+                self.assertEqual(p["bin"], p["versions"][0]["originalBin"])
+                self.assertEqual(p["state"], p["clips"][p["active"]]["state"])
+                self.assertEqual(p["source"], p["clips"][p["active"]]["source"])
+                normalized = {**p, "title": "Trial"}
+                if previous is not None:
+                    self.assertEqual(normalized, previous)
+                previous = copy.deepcopy(normalized)
+                # Substitute a real local clip for the example. Leave the grade
+                # and the project defaults from the plain-text template intact.
+                name = "video.mp4"
+                size = (self.dir / name).stat().st_size
+                for ref in [p, *p["bin"], *p["clips"], *p["versions"][0]["originalBin"]]:
+                    ref.update(source=name, sourceName=name, sourceBytes=size)
+                p["clips"][0].update(width=320, height=180, fps=25)
+                file = f"from-web-{code}.jjp"
+                self.write(file, p)
+                brief = self.command("brief", file, "--lang", code)
+                self.assertEqual(brief["version"], "V02")
+                self.assertEqual(brief["duration"], 4)
+                self.assertEqual(brief["versionPolicy"]["original"], "V01")
+                self.assertEqual(brief["versionPolicy"]["limit"], 8)
+                self.assertTrue(brief["versionPolicy"]["keepOriginal"])
+                self.assertEqual(brief["look"]["temperature"], 6)
+                self.assertEqual(brief["look"]["intensity"], 100)
+                self.assertEqual(len(brief["clips"]), 1)
+                self.assertEqual(len(brief["audio"]), 0)
+                self.assertEqual(brief["assets"][0]["name"], name)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

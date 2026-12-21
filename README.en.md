@@ -19,13 +19,23 @@ JingJian is a small Windows desktop tool. Describe the look, compare a draft aga
 
 FFmpeg, WebView2 Runtime and AI models are separate. The installer does not fetch them.
 
-## Get a first grade
+## Start from short clips in a web chat
+
+A web chat cannot see JingJian on your computer. [JingJian-Web.txt](JingJian-Web.txt) provides a small template for the editable project. The assistant writes the grade and edit points. JingJian previews and renders them locally. You can leave the installer, Skill, local path and repository URL out of the chat.
+
+1. Use a conversation that can inspect ZIP files, analyze media and create downloadable attachments. Share the English guide, your short clips in a single ZIP and your script. Share only authorized material.
+2. Describe your goal. For example, “Warm up the sunlight and keep the cup teal. Follow my script. Use the JingJian guide to return one ZIP with an editable .jjp and its media.”
+3. Extract the entire reply, check the referenced files and drop the `.jjp` onto Home. Use **Split** to compare, switch back to **Graded**, then adjust **Color → Project look → Strength**.
+
+For an existing project, use the handoff below so you can preserve earlier versions and manual edits.
+
+## Work on a local project
 
 Drop your video and a single script onto Home. Use a UTF-8 TXT, MD, SRT or VTT file up to 16,000 UTF-16 code units and 128 KiB. You can also type a request directly in **AI assistant**. A subtitle file gives the assistant context. This step does not add a subtitle track.
 
 - **Local Codex.** Optionally install the bundled [Skill](skills/jingjian/SKILL.md) with Setup. Start a new conversation and type `$jingjian` with the project path or pasted handoff. The client controls automatic matching and file access.
 - **Other local assistants.** Choose **Local assistant → Copy instructions**, save if prompted and paste into an assistant that can read those files and run commands on your computer.
-- **Web chat.** Choose **Chat package**. Review the ZIP before sharing. It contains file names, reference frames, settings, the script and open comments. Optional proxies include picture and sound for the selected ranges. Ask for `plan.json` and import the reply in JingJian.
+- **Web chat with an existing project.** Choose **Chat package**. Review the ZIP before sharing. It contains file names, reference frames, settings, the script and open comments. Optional proxies include picture and sound for the selected ranges. Ask for `plan.json` and import the reply in JingJian.
 
 JingJian never uploads footage on its own. A local assistant may use cloud services depending on its settings. Only share material you have permission to share.
 

@@ -22,7 +22,7 @@ python -X utf8 .\tests\test_exports.py
 1. 以当前主分支为基线，为一项需求单开分支。先复现，再补测试。提交里说明使用场景、兼容性和验证结果。
 2. 兼容增加字段须有旧工程默认值。破坏性变更引入新格式并保留旧格式读取器。`jingjian/1` 为本地工程，`jingjian/brief-1` 为对外清单，`jingjian/plan-1` 为受限增量。不要直接把工程模型当作聊天接口。
 3. 修改交接时核对 `src/Assist.cs`、`Brief.cs`、`Plan.cs`、`StudioAssist.cs` 和 `skills/jingjian`。`schema` 命令、桌面和交接包使用同一份嵌入的 Schema。编号、素材时长、剪辑起点和手调冲突仍由应用验证。
-4. 修改默认版数时同步检查 `Project.NormalizeVersions`、`src/ui/versions.js`、Skill、协议和测试。记住内部快照与磁盘文件是两件事。预览不落盘修改原工程。
+4. 修改默认版数时同步检查 `Project.NormalizeVersions`、`src/ui/versions.js`、Skill、协议和测试。记住内部快照与磁盘文件是两件事。预览不落盘修改原工程。 同步核对根目录的 `镜笺说明.txt` 和 `JingJian-Web.txt`，测试会用两份说明里的 JSON 创建临时工程并交给 CLI 验证。
 5. 打包前更新 `AssistantCli.Version`、程序集版本、安装器标题、启动页、测试预期、变更记录与打包版本。附加的预览后缀只用于分发文件名。
 6. 调整 `tools/Pack.ps1` 的文件清单，确保新来源文件和声明进入源码包，用户包只包含运行与接入所需内容。安装器目标文件清单在 `tools/Setup.cs`。公开发布前检查源代码、提交记录、截图、凭据和授权。打包与发布是分开的步骤。
 

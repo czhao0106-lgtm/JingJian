@@ -37,6 +37,18 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 
 ## 3. 第一次用 AI 调色
 
+**在网页用短片新建工程**
+
+下载包里，`Setup.exe` 旁边的 [镜笺说明.txt](镜笺说明.txt) 就是给网页 AI 的格式说明。英文版是 [JingJian-Web.txt](JingJian-Web.txt)，每次选一份即可。这两份文件留在解压目录，可以单独保存。网页助手无需本机安装路径、Skill 或 GitHub 地址。
+
+1. 只用有权分享的短片。把视频和配乐放在同一层，压成一个 `素材.zip`。脚本写清片名、顺序、时长和声音要求。
+2. 选能读取 ZIP、分析素材和生成附件的会话，附上 `镜笺说明.txt`、`素材.zip` 和脚本。输入「阳光暖一点，杯子保持青绿色。按脚本剪好，照镜笺说明把可编辑的 .jjp 和原素材打成 ZIP 给我。」
+3. 完整解压回复，检查工程和素材同目录、没有多余的程序，再把 `.jjp` 拖到镜笺首页。在本机检查镜头、切点和色彩。点「划像」比较，切回「调色后」，在「调色 → 全片风格」微调。按 Ctrl+Shift+S 另存到同一目录。
+
+网页输出可能需要修正。附件处理不可用时可以换用获准读写本机文件的助手。已有工程用下方的「聊天交接包」返回 `plan.json`，不要让助手重建整个工程。
+
+**先在镜笺中建立工程**
+
 先打开镜笺。把视频和一份脚本一起拖到首页，镜笺会建立未保存的工程，打开「AI 助手」。在脚本末尾可以继续补充要求。没有脚本时，拖入视频，再点「AI 助手」直接写一句话。
 
 > 阳光暖一点，杯子保持青绿色。先看 3 秒，原片和调色后放在一起。没有提到的切点、顺序和声音都保留。
@@ -45,7 +57,7 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 
 **从工具目录开始也可以**
 
-如果本机助手支持添加文件夹，可以先把完整解压的镜笺目录拖进会话，再添加视频和脚本。请助手先读 `skills\jingjian\SKILL.md`，用 `app\engine\jingjian-cli.exe` 新建工程并生成可预览方案。只给一个 EXE 不包含这份操作说明。若助手只能接收附件，请使用聊天交接包。
+如果本机助手支持添加文件夹，可以先把完整解压的镜笺目录拖进会话，再添加视频和脚本。请助手先读 `skills\jingjian\SKILL.md`，用 `app\engine\jingjian-cli.exe` 新建工程并生成可预览方案。只给一个 EXE 不包含这份操作说明。已有工程且助手只能接收附件时，请使用聊天交接包。
 
 **在本机用 Codex**
 
@@ -59,7 +71,7 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 
 在「AI 助手 → 本机助手」填写脚本，点击「复制交接说明」，粘贴给能运行命令且有素材访问权限的助手。说明中含本机路径，只给可信的本机助手。选过部分素材时可限定本轮范围。
 
-**用聊天助手**
+**已有工程，交给网页或手机助手**
 
 选择「AI 助手 → 聊天交接包」。默认只有清单、脚本、意见、参考帧和方案格式说明。要判断动作、声音或卡点，请勾选低清代理。代理按素材入出点生成，会占用更多空间。检查 ZIP 后自行分享。
 
@@ -103,8 +115,9 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 
 1. Extract the whole Windows zip. Run `Setup.exe`, choose **English**, and optionally enable the Codex Skill. For portable use open `app\镜笺.exe`. Choose **English** on Home or **EN** in the editor. Select **中文** to switch back.
 2. Use Windows 10/11 x64, .NET Framework 4.8, a WebGL 2 capable driver and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Put [FFmpeg](https://ffmpeg.org/download.html#build-windows) with `ffmpeg.exe` and `ffprobe.exe` on PATH or in `%LOCALAPPDATA%\JingJian\Tools`. Restart the app and the assistant.
-3. Drop your footage and one UTF-8 script (TXT, MD, SRT, VTT) on Home, or describe the look in **AI assistant**. Ask for a short first grade. Select **Copy instructions**, save the project and paste into a local assistant with file and command access. The optional `$jingjian` Skill helps Codex follow the workflow. For web chat, review and share a **Chat package**, then import the returned `plan.json`.
-4. Compare the proposed grade with the original. Load it, adjust **Project look**, and save a working copy. The app keeps the original version and 7 others by default. Keep the original media with the `.jjp` when moving or backing up the project.
-5. Export video with or without sound, or export only the audio mix. Codec availability depends on FFmpeg and your hardware. Run `jingjian-cli --lang en guide` for assistant instructions.
+3. For a new short video in a web chat, attach [JingJian-Web.txt](JingJian-Web.txt) from beside Setup.exe, a ZIP of authorized clips and your script. Use a chat that can inspect media and generate attachments. Ask for one ZIP containing an editable `.jjp` and its media. Check and extract the reply in full. Drop the `.jjp` onto Home. You can keep the guide separately from the installer. The website needs no software, local path, Skill or GitHub URL.
+4. For a local workflow, drop your footage and one UTF-8 script (TXT, MD, SRT, VTT) on Home, or describe the look in **AI assistant**. Ask for a short first grade. Select **Copy instructions**, save the project and paste into a local assistant with file and command access. The optional `$jingjian` Skill helps Codex follow the workflow. For web chat, review and share a **Chat package**, then import the returned `plan.json`.
+5. Compare the proposed grade with the original. Load it, adjust **Project look**, and save a working copy. The app keeps the original version and 7 others by default. Keep the original media with the `.jjp` when moving or backing up the project.
+6. Export video with or without sound, or export only the audio mix. Codec availability depends on FFmpeg and your hardware. Run `jingjian-cli --lang en guide` for assistant instructions.
 
 The installer keeps programs in `%LOCALAPPDATA%\Programs\JingJian` and data in `%LOCALAPPDATA%\JingJian`. Close the app before updating. Rollback and uninstall leave your data intact. The app does not include an AI model or upload your footage.

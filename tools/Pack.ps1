@@ -3,7 +3,7 @@
 param(
     [switch]$SourceOnly,
     [switch]$SkipBuild,
-    [string]$Version='2.1.0-preview.3'
+    [string]$Version='2.1.0-preview.4'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -26,6 +26,8 @@ if ($SourceOnly) {
         'CHANGELOG.md'
         'CONTRIBUTING.md'
         'GETTING_STARTED.md'
+        '镜笺说明.txt'
+        'JingJian-Web.txt'
         'LICENSE'
         'README.md'
         'README.en.md'
@@ -118,6 +120,8 @@ if ($SourceOnly) {
         'app/engine/jingjian-cli.exe'
         'app/engine/JingJianPixels.dll'
         'GETTING_STARTED.md'
+        '镜笺说明.txt'
+        'JingJian-Web.txt'
         'CHANGELOG.md'
         'LICENSE'
         'THIRD_PARTY_NOTICES.md'
