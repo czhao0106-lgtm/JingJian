@@ -6,6 +6,10 @@
 
 JingJian is a small Windows desktop tool. Describe the look, compare a draft against the same source frame, then adjust the grade in an editable project. Your assistant can also trim the footage and mix audio when asked.
 
+**[Download for Windows x64 · 749 KB](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/JingJian-2.1.0-preview.5-Windows-x64.zip)**　[Practice pack · 8.7 MB](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/JingJian-2.1.0-preview.5-Practice.zip)　[Releases](https://github.com/czhao0106-lgtm/JingJian/releases)　[Checksums](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/SHA256SUMS.txt)
+
+Choose one download. The practice pack includes the same installer, two shots, a short script and editable examples. The 2.1.0-preview.5 build is unsigned. [Check the requirements](#install) before starting.
+
 > Make the sunlight a little warmer. Keep the cup teal and preserve the bright rim. Let me see a three-second sample first.
 
 ![Editing a grade in JingJian with English controls](docs/editor-en.png)

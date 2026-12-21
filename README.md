@@ -4,13 +4,19 @@
 
 **会剪片，不会调色？让 AI 先调一版。**
 
-镜笺是一款给调色新手用的轻量 Windows 工具。把视频和脚本拖进来，告诉自己的 AI 想要什么颜色。先看同一帧的前后对比，满意再载入。你拿到的是能接着改的工程。
+镜笺是给调色新手用的轻量 Windows 工具。把素材和脚本交给你常用的 AI，用一句话描述想要的颜色。打开 AI 交回的工程，对比同一帧的调色效果，再自己微调。
+
+**[下载 Windows x64 版 · 749 KB](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/JingJian-2.1.0-preview.5-Windows-x64.zip)**　[新手跟练包 · 8.7 MB](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/JingJian-2.1.0-preview.5-Practice.zip)　[发行说明](https://github.com/czhao0106-lgtm/JingJian/releases)　[校验值](https://raw.githubusercontent.com/czhao0106-lgtm/JingJian/ab64a832229f4b9c25ee3a6c0cdd10a79620c3da/SHA256SUMS.txt)
+
+两份选一份即可。跟练包已含安装程序。完整解压后运行 `Setup.exe`。当前为未签名的 2.1.0-preview.5，首次安装请先[检查 WebView2 和 FFmpeg](GETTING_STARTED.md#1-准备电脑)。
 
 > 阳光暖一点，杯子保持青绿色。保留杯口的高光细节。先试调 3 秒给我看。
 
 ![镜笺的方案预览。左侧是原片，右侧是试调，下面可以切换代表帧和检查改动](docs/preview.png)
 
 ## 用网页 ChatGPT 试一段短片
+
+下载跟练包后，打开「02 发给 ChatGPT」就能找到下面需要的三个文件。想先看效果，也可以直接打开「03 打开结果」里的 `午后暖光.jjp`。
 
 网页版看不到本机安装的镜笺。下载包里有一份 [镜笺说明.txt](镜笺说明.txt)，里面是可编辑工程的格式和示例。AI 照着写入调色参数与剪辑点，镜笺负责在电脑上预览和导出。无需上传程序、安装 Skill 或提供 GitHub 网址。
 
@@ -33,7 +39,7 @@
 
 选中时间线片段，点 **剪辑 → 速度与方向**。选「倒放」再点「0.5×」，两秒的片段就会从后往前播四秒。也可以只用其中一项。点「原速」只改速度，点「正放」只改方向。原声跟随画面，独立配乐保持自己的设置。
 
-可直接告诉 AI「把第二段倒放并放慢到一半，保留配乐原速」。在镜笺里载入后仍可微调。倒放需要 2.1.0-preview.5 或更新版。
+可直接告诉 AI「把第二段倒放并放慢到一半，保留配乐原速」。跟练包里的 `午后暖光-半速倒放.jjp` 演示了这个操作。载入后仍可微调。倒放需要 2.1.0-preview.5 或更新版。
 
 ## 怎么接入 AI
 

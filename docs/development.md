@@ -1,5 +1,16 @@
 # 开发指南
 
+## 获取源码
+
+主分支 `main` 存放源代码。安装包和跟练包单独放在 `downloads` 分支。网络较慢时，可只取源码和最近一次提交。
+
+~~~powershell
+git clone --single-branch --branch main --depth 1 https://github.com/czhao0106-lgtm/JingJian.git
+cd JingJian
+~~~
+
+需要完整的主分支历史时去掉 `--depth 1`。发布页和中英文首页的下载地址指向特定提交。更新预览版时保留已发布的提交，核对下载包与校验值，再更新入口。
+
 ## 构建
 
 目标为 Windows 10/11 x64。需要 Visual Studio 2022 或更新版本的 x64 桌面 C++ 工具、MSBuild、Roslyn、.NET Framework 4.8 桌面开发组件。编译本身不需要联网。`-CheckJavaScript` 使用 Node.js。媒体测试依赖 PATH 中的 FFmpeg 与 ffprobe。扩展测试依赖 Python 3.9+ 和可选的 Playwright，仅用于开发。
@@ -9,6 +20,7 @@
 .\tests\Test-Media.ps1
 python -X utf8 .\tests\test_assistant.py
 python -X utf8 .\tests\test_exports.py
+python -X utf8 .\tests\test_reverse.py
 .\tools\Pack.ps1 -SkipBuild
 .\tools\Pack.ps1 -SourceOnly
 ~~~
