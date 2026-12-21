@@ -102,8 +102,8 @@ namespace JingJian
         static readonly string GradeKeys =
             "inputBlack inputWhite exposure contrast midtones shadows highlights blacks " +
             "whites temperature tint saturation vibrance fade rolloff intensity lutMix hsl wheels curves";
-        const string EditKeys = "start end speed volume denoise turn flipX flipY motion fit ease first last";
-        const string SoundKeys = "at start end speed volume fadeIn fadeOut muted";
+        const string EditKeys = "start end speed reverse volume denoise turn flipX flipY motion fit ease first last";
+        const string SoundKeys = "at start end speed reverse volume fadeIn fadeOut muted";
         void Overlay(Dict dst, Dict update, string allowed, string label, List<string> manual, string prefix = "")
         {
             Fields(update, allowed);
@@ -448,7 +448,7 @@ namespace JingJian
                 p.blank = false;
                 int idx = p.clips.FindIndex(a => a.id == result.focus.FirstOrDefault());
                 p.Select(Math.Max(0, idx));
-                p.time = p.state.edit.start + Math.Min(.5, p.state.edit.Length * .5) * p.state.edit.speed;
+                p.time = p.state.edit.SourceAt(Math.Min(.5, p.state.edit.Length * .5), p.clips[p.active].fps);
                 if (result.note.Length > 0)
                     p.note = result.note;
                 p.BindAll(media);

@@ -40,11 +40,11 @@ async function main() {
         '-f',
         'lavfi',
         '-i',
-        'testsrc2=s=640x360:r=24:d=4',
+        'testsrc2=s=640x360:r=24:d=6',
         '-f',
         'lavfi',
         '-i',
-        'sine=frequency=440:duration=4',
+        'sine=frequency=440:duration=6',
         '-c:v',
         'libx264',
         '-threads',
@@ -93,7 +93,7 @@ async function main() {
         meta,
         timeline: { strip: fs.readFileSync(file('poster.jpg')).toString('base64'), count: 1, wave: [] },
     }
-    const video = fs.readFileSync(file(videoName))
+    const mediaFiles = new Map([[videoName, fs.readFileSync(file(videoName))]])
     const browser = await chromium.launch({
         executablePath: process.env.JJ_CHROMIUM || undefined,
         headless: true,
@@ -114,7 +114,8 @@ async function main() {
                 fs.existsSync(path.join(src, f))
             )
                 return route.fulfill({ path: path.join(src, f) })
-            if (u.hostname === 'media.jingjian.invalid' && f === videoName) {
+            if (u.hostname === 'media.jingjian.invalid' && mediaFiles.has(f)) {
+                const video = mediaFiles.get(f)
                 const range = route.request().headers().range
                 const [, start, end] = /bytes=(\d+)-(\d*)/.exec(range || '') || []
                 const lo = +start || 0,
@@ -122,7 +123,7 @@ async function main() {
                 const headers = { 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes' }
                 if (range) headers['Content-Range'] = `bytes ${lo}-${hi}/${video.length}`
                 return route.fulfill({
-                    contentType: 'video/mp4',
+                    contentType: f.endsWith('.m4a') ? 'audio/mp4' : 'video/mp4',
                     headers,
                     status: range ? 206 : 200,
                     body: video.subarray(lo, hi + 1),
@@ -190,6 +191,47 @@ async function main() {
                     return { n: 2, data: gridData }
                 case 'monitor':
                     return { ...asset, url: 'https://media.jingjian.invalid/' + videoName }
+                case 'reverseMonitor': {
+                    assert.equal(msg.path, meta.path)
+                    const tag = 'reverse-' + ++id
+                    const name = tag + (msg.audioOnly ? '.m4a' : '.mp4')
+                    assert(msg.start >= 0 && msg.end <= meta.duration && msg.end > msg.start)
+                    assert(msg.end - msg.start <= (msg.audioOnly ? 12 : 4) + 0.001)
+                    // Optionally exercise the compiled Media.ReverseProxy through a test driver.
+                    if (process.env.JJ_REVERSE_DRIVER) {
+                        exec(
+                            process.env.JJ_REVERSE_DRIVER,
+                            videoName,
+                            String(msg.start),
+                            String(msg.end),
+                            String(msg.audioOnly),
+                            name
+                        )
+                    } else {
+                        const pic = msg.audioOnly
+                            ? ['-vn']
+                            : ['-vf', 'reverse', '-c:v', 'libx264', '-threads', '2']
+                        exec(
+                            'ffmpeg',
+                            '-v',
+                            'error',
+                            '-ss',
+                            String(msg.start),
+                            '-t',
+                            String(msg.end - msg.start),
+                            '-i',
+                            videoName,
+                            ...pic,
+                            '-af',
+                            'areverse',
+                            '-c:a',
+                            'aac',
+                            name
+                        )
+                    }
+                    mediaFiles.set(name, fs.readFileSync(file(name)))
+                    return { tag, url: 'https://media.jingjian.invalid/' + name }
+                }
                 case 'copy':
                     copied = msg.text
                     return true
@@ -673,6 +715,151 @@ async function main() {
                     copied.includes('versions')
             )
             assert(copied.includes('Prioritize color grading') && !copied.includes('调色优先'))
+            // Start a fresh take, including linked audio and a second reverse window.
+            run('new', videoName, 'reverse-start.jjp')
+            const openTake = async (name) => {
+                await pg.evaluate((data) => applyLoad(data), {
+                    assets: [{ ...asset, url: 'https://media.jingjian.invalid/' + videoName }],
+                    project: hydrate(read(name)),
+                    mode: 'project',
+                    projectFile: file(name),
+                    recent: [],
+                    luts: {},
+                })
+                await pg.waitForFunction(() => P && video?.readyState >= 2 && !video.seeking && !updateQueue)
+            }
+            await openTake('reverse-start.jjp')
+            if (await pg.evaluate(() => uiLanguage === 'en')) await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'zh')
+            await pg.setViewportSize({ width: 1320, height: 840 })
+            await click('[data-tab="cut"]')
+            await click('[data-direction="back"]')
+            await click('[data-speed="0.5"]')
+            await pg.waitForFunction(() => !video.seeking && !updateQueue)
+            assert.deepEqual(
+                await pg.evaluate(() => [
+                    edit().reverse,
+                    edit().speed,
+                    total(),
+                    P.versions[0].original,
+                    item().manual.includes('edit.reverse'),
+                    item().manual.includes('edit.speed'),
+                    Math.round(sourceTime() * 24),
+                ]),
+                [true, 0.5, 12, true, true, true, 143]
+            )
+            await shot('reverse-zh')
+            await pg.evaluate(() => go(2))
+            assert.equal(await pg.evaluate(() => Math.round(sourceTime() * 24)), 119)
+            await pg.evaluate(() => nextFrame(1))
+            assert.equal(await pg.evaluate(() => Math.round(sourceTime() * 24)), 118)
+            await pg.evaluate(() => go(2))
+            write('reverse-save.jjp', await pg.evaluate(() => payload()))
+            const reopened = JSON.parse(run('brief', 'reverse-save.jjp'))
+            assert.equal(reopened.clips[0].state.edit.reverse, true)
+            assert.equal(reopened.duration, 12)
+            await openTake('reverse-save.jjp')
+            assert.equal(await pg.evaluate(() => current), 2)
+            await pg.evaluate(() => {
+                P.markers.push({ clipId: item().id, time: sourceTime(), text: 'in shot', done: false })
+                go(6)
+                splitClip()
+            })
+            assert.deepEqual(
+                await pg.evaluate(() =>
+                    P.clips.map((z) => [z.state.edit.start, z.state.edit.end, z.state.edit.reverse])
+                ),
+                [
+                    [3, 6, true],
+                    [0, 3, true],
+                ]
+            )
+            assert.equal(await pg.evaluate(() => Math.round(markerTime(P.markers[0]) * 1000)), 2000)
+            await pg.evaluate(() => undo())
+            assert.equal(await pg.evaluate(() => P.clips.length), 1)
+            await pg.evaluate(() => {
+                go(2)
+                setTrim(true)
+            })
+            assert.deepEqual(await pg.evaluate(() => [edit().start, edit().end, total()]), [0, 5, 10])
+            await pg.evaluate(() => {
+                undo()
+                go(8)
+                setTrim(false)
+            })
+            assert.deepEqual(await pg.evaluate(() => [edit().start, edit().end, total()]), [2, 6, 8])
+            await pg.evaluate(() => {
+                undo()
+                go(0)
+                detach()
+            })
+            assert.deepEqual(await pg.evaluate(() => [sound().reverse, sound().speed, item().linked]), [
+                true,
+                0.5,
+                false,
+            ])
+            await pg.evaluate(() => {
+                go(2)
+                splitClip()
+            })
+            assert.deepEqual(
+                await pg.evaluate(() => P.sounds.map((s) => [s.start, s.end, s.at, s.reverse])),
+                [
+                    [5, 6, 0, true],
+                    [0, 5, 2, true],
+                ]
+            )
+            await pg.evaluate(() => {
+                undo()
+                go(0)
+                return togglePlay()
+            })
+            await pg.waitForFunction(() => playing && video?.jjWindow && current > 0.1 && voices.size === 1)
+            assert(await pg.evaluate(() => [...voices.values()][0].src.endsWith('.m4a')))
+            // More simultaneous reversed tracks than the idle cache can keep.
+            // No track may be evicted while another one is still buffering.
+            await pg.evaluate(() => {
+                go(0)
+                const src = P.sounds[0]
+                P.sounds = Array.from({ length: 10 }, (_, i) => ({
+                    ...src,
+                    id: iid(),
+                    start: i / 10,
+                    volume: 5,
+                }))
+                return togglePlay()
+            })
+            await pg.waitForFunction(() => playing && current > 0.1 && voices.size === 10 && !reverseWait)
+            await pg.evaluate(() => pause())
+            assert(await pg.evaluate(() => reverseWindows.size <= 8))
+            await openTake('reverse-save.jjp')
+            await pg.evaluate(() => {
+                go(7.5)
+                return togglePlay()
+            })
+            await pg.waitForFunction(() => playing && video?.jjWindow?.skipped === 4 && current > 8.15)
+            assert(await pg.evaluate(() => video.playbackRate === 0.5 && sourceTime() < 2))
+            await pg.evaluate(() => {
+                pause()
+                go(11.75)
+                return togglePlay()
+            })
+            await pg.waitForFunction(() => !playing && Math.abs(current - total()) < 0.005)
+            await click('[data-tab="cut"]')
+            await click('[data-cmd="resetRate"]')
+            assert.deepEqual(await pg.evaluate(() => [edit().speed, edit().reverse, total(), current]), [
+                1,
+                false,
+                6,
+                0,
+            ])
+            await click('#editLanguage')
+            await pg.waitForFunction(() => uiLanguage === 'en')
+            await click('[data-direction="back"]')
+            await click('[data-speed="0.25"]')
+            assert.equal(await pg.evaluate(() => total()), 24)
+            assert.equal(await pg.innerText('[data-direction="back"]'), 'Reverse')
+            await shot('reverse-en')
             assert.deepEqual(errors, [])
             console.log(
                 'PASS-UI',

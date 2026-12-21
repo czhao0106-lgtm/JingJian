@@ -87,6 +87,12 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 4. 在「记录」里「留存版本」，或让下一次采纳自动留版。默认 8 版，原版和当前版占用名额。上限可设 5～10。超限时仅轮换内部的非原版旧快照，过程回放也有限额。临时撤销栈只在本次打开期间有效。重要里程碑可用 Ctrl+Shift+S 单独另存。
 5. 继续时交给 AI 最新的已保存副本。若镜笺提示方案过期，请重新出清单，让助手重做增量。最后再用原片导出。
 
+### 让某个动作倒放或慢放
+
+选中时间线上的视频，打开「剪辑 → 速度与方向」。只想慢放就直接选 0.75×、0.5× 或 0.25×。只想倒放就点「倒放」。两项可以一起用。想只改中间一小段，先在两端分割，再选中间的片段。点分组右侧的重置按钮可同时恢复正放和原速。
+
+原声跟随画面，配乐等独立音轨可以单独设置。想留住原来的声音，先「分离原声」，再选视频调方向或速度。慢放会重复原有帧，低帧率素材的动作可能有停顿。首次倒放会短暂准备预览，保存工程与导出都不会改动原片。
+
 ## 5. 导出
 
 - 在「导出 → 视频」里选 MP4、M4V、MOV、MKV 或 WebM。一般上传视频可先用 MP4 · H.264。需要无声视频时取消「包含声音」。
@@ -97,7 +103,7 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 
 退出镜笺和命令行，解压新版并打开新版 `Setup.exe`。选择「更新镜笺」会保留上一版程序。再次打开安装器，可点「恢复上一版」或「卸载」。勾选 Skill 时会同时管理对应的技能文件。遇到手动修改过的 Skill，安装器会保留它，可单独更新程序。程序目录含有未受管理或改动过的文件时，安装器会停止，请先备份。工程、素材、成片和个人数据不随卸载删除。
 
-便携版更新请解压到新目录，再指定原来使用的工程和存储目录。保留旧程序与工作目录，确认新版本能正常打开副本后再自行整理。旧版程序可能不理解新增的全片风格和保护字段，请避免用旧版覆盖新版工程。
+便携版更新请解压到新目录，再指定原来使用的工程和存储目录。保留旧程序与工作目录，确认新版本能正常打开副本后再自行整理。旧版程序可能不理解倒放、全片风格和保护字段，请避免用旧版覆盖新版工程。
 
 ## 常用操作
 
@@ -118,6 +124,7 @@ $jj = Join-Path $env:LOCALAPPDATA 'Programs\JingJian\engine\jingjian-cli.exe'
 3. For a new short video in a web chat, attach [JingJian-Web.txt](JingJian-Web.txt) from beside Setup.exe, a ZIP of authorized clips and your script. Use a chat that can inspect media and generate attachments. Ask for one ZIP containing an editable `.jjp` and its media. Check and extract the reply in full. Drop the `.jjp` onto Home. You can keep the guide separately from the installer. The website needs no software, local path, Skill or GitHub URL.
 4. For a local workflow, drop your footage and one UTF-8 script (TXT, MD, SRT, VTT) on Home, or describe the look in **AI assistant**. Ask for a short first grade. Select **Copy instructions**, save the project and paste into a local assistant with file and command access. The optional `$jingjian` Skill helps Codex follow the workflow. For web chat, review and share a **Chat package**, then import the returned `plan.json`.
 5. Compare the proposed grade with the original. Load it, adjust **Project look**, and save a working copy. The app keeps the original version and 7 others by default. Keep the original media with the `.jjp` when moving or backing up the project.
-6. Export video with or without sound, or export only the audio mix. Codec availability depends on FFmpeg and your hardware. Run `jingjian-cli --lang en guide` for assistant instructions.
+6. To change one shot, select it in the timeline and choose **Edit → Speed and direction**. Use **Reverse**, **0.25×**, **0.5×** or **0.75×** individually or together. Slow motion reuses source frames. The first reverse preview may take a moment. Linked audio follows the picture. Detach sound first to keep it playing normally.
+7. Export video with or without sound, or export only the audio mix. Codec availability depends on FFmpeg and your hardware. Run `jingjian-cli --lang en guide` for assistant instructions.
 
 The installer keeps programs in `%LOCALAPPDATA%\Programs\JingJian` and data in `%LOCALAPPDATA%\JingJian`. Close the app before updating. Rollback and uninstall leave your data intact. The app does not include an AI model or upload your footage.

@@ -148,6 +148,7 @@ function tracksKey() {
         e.start,
         e.end,
         e.speed,
+        !!e.reverse,
         e.volume === 0,
         a.linked,
         a.lockGrade,
@@ -161,6 +162,7 @@ function tracksKey() {
       a.start,
       a.end,
       a.speed,
+      !!a.reverse,
       a.at,
       a.muted,
       a.lockEdit,
@@ -196,6 +198,7 @@ function dragTrackLayout() {
 }
 function cancelMonitors() {
   monitorGeneration++
+  clearReverse()
   pendingMonitors.clear()
   fire('cancelMonitor')
   pause()
@@ -260,5 +263,8 @@ function monitorFor(path, visible = false) {
 }
 function warmNext() {
   const next = P?.clips[P.active + 1]
-  if (next && !asset(next.source)?.url) monitorFor(next.source)
+  if (next?.state.edit.reverse && playing) {
+    const w = reverseWindow(next.source, next.state.edit, 0, false, false, true)
+    if (w?.url) player(next.source, w)
+  } else if (next && !asset(next.source)?.url) monitorFor(next.source)
 }

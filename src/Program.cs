@@ -629,6 +629,11 @@ namespace JingJian
                 return await MonitorFile(q.Str("path"), true);
             case "monitor":
                 return await MonitorFile(q.Str("path"));
+            case "reverseMonitor":
+                return await ReverseMonitor(q);
+            case "releaseReverse":
+                ReleaseReverse(q.Str("tag"));
+                return null;
             case "cancelMonitor":
                 ResetMonitors();
                 return true;

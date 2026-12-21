@@ -259,10 +259,20 @@ namespace JingJian
     {
         public double start = 0, end = -1, speed = 1, volume = 100, denoise = 0;
         public int turn = 0;
-        public bool flipX, flipY, motion, fit;
+        public bool flipX, flipY, motion, fit, reverse;
         public string canvas = "source", ease = "smooth";
         public Pose first = new Pose(), last = new Pose();
         public double Length => Math.Max(0, end - start) / speed;
+        // Source In/Out always ascend. Out is exclusive. Keep direction separate
+        // from speed so slowing down never changes the order of the frames.
+        internal int ReverseHead(double rate) => Math.Max(0, (int)Math.Ceiling(end * rate - .0001) - 1);
+        internal int ReverseIndex(double elapsed, double rate) =>
+            Math.Max((int)Math.Floor(start * rate + .00001),
+                     ReverseHead(rate) - (int)Math.Floor(Math.Max(0, elapsed) * speed * rate + .00001));
+        internal double SourceAt(double elapsed, double rate) =>
+            J.Clamp(reverse ? ReverseIndex(elapsed, rate) / rate : start + elapsed * speed, start, end);
+        internal double LocalAt(double source, double rate) =>
+            J.Clamp((reverse ? ReverseHead(rate) / rate - source : source - start) / speed, 0, Length);
         public void Fix(Clip c)
         {
             double min = Math.Min(1.0 / c.fps, c.duration);

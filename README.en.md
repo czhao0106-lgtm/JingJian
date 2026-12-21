@@ -41,6 +41,12 @@ JingJian never uploads footage on its own. A local assistant may use cloud servi
 
 Keep the project open to see a staged draft. Compare the grade with the source before loading it. In **Color**, use **Project look** to reduce the strength, or correct individual shots. Press M to leave a timed comment. Save a working copy after accepting the first draft. Use that copy for later revisions.
 
+## Reverse and slow motion
+
+Select a clip and choose **Edit → Speed and direction**. Choose **Reverse** and **0.5×** to play a two-second shot backwards over four seconds. Use **Forward** to change direction or **1×** to reset speed independently. Linked sound follows the picture. Independent tracks keep their own settings.
+
+You can also ask an assistant to reverse just the second shot at half speed and keep the music at normal speed. The controls stay editable after you load the draft. Reverse requires 2.1.0-preview.5 or later.
+
 ## Safeguards and limits
 
 - The original version stays in the project, even if it was an empty timeline. Keep 5–10 versions, including the original and the current one. The default is 8. Previewing does not use a slot. Rotation only removes the oldest eligible snapshot in the project.

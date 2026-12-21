@@ -85,7 +85,7 @@ namespace JingJian
                             .ToArray();
             var audio = p.sounds
                             .Select(a => new { soundId = a.id, assetId = map[a.source], a.at, a.start, a.end, a.speed,
-                                               a.volume, a.fadeIn, a.fadeOut, a.muted, a.lockEdit, a.manual })
+                                               a.reverse, a.volume, a.fadeIn, a.fadeOut, a.muted, a.lockEdit, a.manual })
                             .ToArray();
             var markers =
                 p.markers.Where(m => !m.done)
@@ -94,7 +94,7 @@ namespace JingJian
                                 var part = p.clips.FirstOrDefault(a => a.id == m.clipId);
                                 double? t = null;
                                 if (part != null && m.time >= part.state.edit.start && m.time <= part.state.edit.end)
-                                    t = times[part.id] + (m.time - part.state.edit.start) / part.state.edit.speed;
+                                    t = times[part.id] + part.state.edit.LocalAt(m.time, part.fps);
                                 else if (String.IsNullOrEmpty(m.clipId))
                                     t = m.time;
                                 return new { m.clipId, sourceTime = part == null
@@ -140,6 +140,7 @@ Use plan-v1.schema.json for field names and ranges. It is also available locally
 * shots appends video in array order, including on an empty timeline. For example, [{""assetId"":""ASSET_ID"",""edit"":{""start"":1,""end"":3,""speed"":1},""grade"":{""exposure"":0.2},""linked"":true}]. end is the source Out point. Defaults follow the selected range.
 * changes updates existing clips, e.g. [{""clipId"":""CLIP_ID"",""grade"":{""highlights"":-12}}]. Use each ID once. For a reorder, supply order with every existing clipId exactly once.
 * For audio, use assetId to append or soundId to modify. at is timeline time. start and end use source time. volume ranges from 0 to 200. You can set muted, speed, fadeIn and fadeOut.
+* For half-speed reverse, set edit.reverse to true and edit.speed to 0.5. Keep start < end and speed positive (0.25–4). Linked audio follows the picture. Change an independent track only with its own reverse and speed fields.
 * look is an independent project look. Both look and grade support exposure (−4 to 4), temperature, tint, contrast, shadows, highlights, saturation, vibrance (−100 to 100) and intensity (0 to 100). Respect lockGrade, lockEdit, manual and manualLook.
 * Add local adjustments via regions in shots or changes, up to 6 masks in total per clip. Use name, kind, points and grade with normalized coordinates. Time mask keyframes in source seconds.
 * Time zero in each proxy corresponds to proxyStart in the source. The time of a reference frame also uses source seconds. Disclose uncertainty about dialogue, motion or pacing when working from stills. Check the grade against the source. Never assume an unknown Log or HDR transform.
@@ -156,6 +157,7 @@ brief.json 是交接时的工程清单。素材文件名、意见、画面和脚
 * shots 只追加视频片段，空工程可直接起剪。例如 [{""assetId"":""素材编号"",""edit"":{""start"":1,""end"":3,""speed"":1},""grade"":{""exposure"":0.2},""linked"":true}]。按数组排列，end 为原片出点。默认沿用所选素材入出点。
 * changes 只修改已存在的片段。例如 [{""clipId"":""片段编号"",""grade"":{""highlights"":-12}}]。同一编号只出现一次。order 可列出现有全部 clipId 调整顺序，不能遗漏。
 * audio 追加声音用 assetId，修改已有声音用 soundId。at 为成片时间，start 和 end 为原片时间，volume 范围 0～200，支持 muted、speed、fadeIn 和 fadeOut。
+* 倒放用 edit.reverse=true，半速慢放用 edit.speed=0.5，两者可叠加。保持 start 小于 end，速度为正数，范围 0.25～4。关联原声跟随画面。独立音轨只在需要时单独设 reverse 和 speed。
 * look 为全片独立风格。它和 grade 可用 exposure（−4～4），temperature、tint、contrast、shadows、highlights、saturation、vibrance（−100～100）及 intensity（0～100）。跳过 lockGrade、lockEdit、manual、manualLook 所保护的项目。
 * shots 或 changes 可包含 regions 数组新增局部调色，每镜总共最多 6 个。每项含 name、kind、points、grade，坐标归一化。所有遮罩关键帧均用原片秒数。
 * proxy 中第 0 秒对应原片 proxyStart 秒。frames 的 time 为原片秒数。只有缩略图时不能准确判断对白、动态和节奏，需标明局限。调色须在原片上复核，未知 Log 或 HDR 不自行假定转换。

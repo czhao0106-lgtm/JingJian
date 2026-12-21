@@ -130,7 +130,7 @@ namespace JingJian
                     args.AddRange(new[] { "-protocol_whitelist",
                                           "file,pipe",
                                           "-ss",
-                                          J.F(song.start),
+                                          J.F(song.reverse ? Math.Max(song.start, song.end - useFor * song.speed) : song.start),
                                           "-t",
                                           J.F(useFor * song.speed),
                                           "-i",
@@ -168,7 +168,10 @@ namespace JingJian
                             n = (int)Math.Min(n / 8, Math.Max(0, needed - pos)) * 8;
                             if (n == 0)
                                 continue;
-                            long at = (offset + pos) * 8;
+                            // Reverse interleaved stereo pairs, not individual samples. Place
+                            // each block from the end, keeping fades in timeline order.
+                            long dest = song.reverse ? needed - pos - n / 8 : pos;
+                            long at = (offset + dest) * 8;
                             mix.Position = at;
                             int got = 0;
                             while (got < n)
@@ -182,14 +185,15 @@ namespace JingJian
                             Buffer.BlockCopy(current, 0, b, 0, n);
                             for (int j = 0; j < n / 4; j += 2)
                             {
-                                double t = (pos + j / 2) / (double)Hz;
+                                int read = song.reverse ? n / 4 - j - 2 : j;
+                                double t = (dest + j / 2) / (double)Hz;
                                 double v = song.volume * .01;
                                 if (song.fadeIn > 0)
                                     v *= Math.Min(1, t / song.fadeIn);
                                 if (song.fadeOut > 0)
                                     v *= J.Clamp((song.Length - t) / song.fadeOut, 0, 1);
-                                b[j] += (float)(a[j] * v);
-                                b[j + 1] += (float)(a[j + 1] * v);
+                                b[j] += (float)(a[read] * v);
+                                b[j + 1] += (float)(a[read + 1] * v);
                             }
                             Buffer.BlockCopy(b, 0, current, 0, n);
                             mix.Position = at;
@@ -257,24 +261,93 @@ namespace JingJian
                 J.Clean(mixFile);
             }
         }
+        // The FFmpeg reverse filter retains every input frame. Limit it to one
+        // short window of native frames, before RGB conversion or slow-motion
+        // repetition. Adjacent windows meet on a source frame, even at 30000/1001.
+        static void EmitReverse(Clip c, Edit e, PixelEngine engine, int[] size, double fps, int count,
+                                int prior, int total, string denoise, Stream output,
+                                Action<double, string> progress, CancellationToken token)
+        {
+            int pixelBytes = c.pixelFormat == "yuv420p" || c.pixelFormat == "nv12" ? 2 : 8;
+            int window = (int)Math.Max(1, Math.Min(120, (96L << 20) / (c.width * (long)c.height * pixelBytes)));
+            byte[] raw = new byte[checked(c.width * c.height * 6)];
+            byte[] result = new byte[checked(size[0] * size[1] * 6)];
+            var timer = Stopwatch.StartNew();
+            int i = 0;
+            while (i < count)
+            {
+                token.ThrowIfCancellationRequested();
+                int hi = e.ReverseIndex(i / fps, c.fps), until = i + 1;
+                while (until < count && hi - e.ReverseIndex(until / fps, c.fps) < window)
+                    until++;
+                int lo = e.ReverseIndex((until - 1) / fps, c.fps);
+                int n = hi - lo + 1;
+                var dec = Media.Input(c, Media.FrameSeek(lo, c.fps), (n + 2) / c.fps, 3);
+                string filter = Media.ReverseFrames(c, n) + denoise + "reverse," + Media.Scale(c, c.width, c.height);
+                // Do not queue a second window of expanded 48-bit frames when
+                // the downstream grader or encoder is slower than the decoder.
+                dec.AddRange(new[] { "-vf", filter, "-frames:v", n.ToString(), "-pix_fmt", "rgb48le",
+                                     "-threads:v", "1", "-thread_queue_size", "1", "-f", "rawvideo", "pipe:1" });
+                using (var read = new Proc("ffmpeg", dec, token))
+                {
+                    var stream = read.p.StandardOutput.BaseStream;
+                    int decoded = hi + 1;
+                    for (; i < until; i++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        int frame = e.ReverseIndex(i / fps, c.fps);
+                        while (decoded > frame)
+                        {
+                            if (!Proc.Fill(stream, raw))
+                            {
+                                read.Check();
+                                throw new Exception(L.T("倒放解码提前结束，请检查原片。",
+                                                        "Reverse playback ended early. Check the source."));
+                            }
+                            decoded--;
+                        }
+                        engine.Frame(raw, c.width, c.height, result, size[0], size[1], e,
+                                     e.SourceAt(i / fps, c.fps));
+                        output.Write(result, 0, result.Length);
+                        if (timer.ElapsedMilliseconds > 180 || i == 0 || i == count - 1)
+                        {
+                            progress?.Invoke(.10 + .86 * (prior + i + 1) / total,
+                                             L.T("正在导出倒放片段  ", "Exporting in reverse  ") +
+                                             (prior + i + 1) + " / " + total);
+                            timer.Restart();
+                        }
+                    }
+                    read.Check();
+                }
+            }
+        }
         static void EmitPart(Clip c, State state, Grade look, LutBank bank, int[] size, double fps, int count,
                              int prior, int total, Proc write, Stream writeStream, Action<double, string> progress,
                              CancellationToken token)
         {
             var e = state.edit;
             var engine = new PixelEngine(state, c, bank, look);
-            double start = Media.FrameTime(c, e.start);
-            var dec = Media.Input(c, Math.Max(0, start - .00001), e.end - start + Math.Max(.08, 2.0 / c.fps));
-            string sampleRate =
-                (fps / e.speed).ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture);
             double nr = J.Clamp(e.denoise, 0, 100) * .01;
             string filter =
                 nr > 0 ? "hqdn3d=" + J.F(nr * 2.15) + ":" + J.F(nr * 4) + ":" + J.F(nr * 3) + ":" + J.F(nr * 4.9) + ","
                        : "";
-            string vf = "setpts=PTS-STARTPTS,fps=fps=" + sampleRate + ":start_time=0:round=up:eof_action=pass," +
+            if (e.reverse)
+            {
+                EmitReverse(c, e, engine, size, fps, count, prior, total, filter, writeStream, progress, token);
+                return;
+            }
+            double start = Media.FrameTime(c, e.start);
+            bool slow = e.speed < 1;
+            double seek = slow ? Media.FrameSeek((int)Math.Round(start * c.fps), c.fps) : Math.Max(0, start - .00001);
+            var dec = Media.Input(c, seek, e.end - seek + Math.Max(.08, 2.0 / c.fps));
+            string sampleRate =
+                (fps / e.speed).ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture);
+            // Normalize millisecond container timestamps before repeating input frames.
+            string vf = (slow ? Media.SourceCadence(c) : "setpts=PTS-STARTPTS,") +
+                        "fps=fps=" + sampleRate + ":start_time=0:round=up:eof_action=pass," +
                         filter + Media.Scale(c, c.width, c.height);
-            dec.AddRange(
-                new[] { "-vf", vf, "-frames:v", count.ToString(), "-pix_fmt", "rgb48le", "-f", "rawvideo", "pipe:1" });
+            dec.AddRange(new[] { "-vf", vf, "-frames:v", count.ToString(), "-pix_fmt", "rgb48le",
+                                 "-threads:v", "1", "-thread_queue_size", "1", "-f", "rawvideo", "pipe:1" });
             using (var read = new Proc("ffmpeg", dec, token))
             {
                 using (var readStream = read.p.StandardOutput.BaseStream)

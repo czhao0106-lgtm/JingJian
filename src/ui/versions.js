@@ -28,8 +28,11 @@ function saveOriginal(before) {
   const state = empty ? old.state : clips[active].state
   const time = empty
     ? 0
-    : state.edit.start +
-      (before.current - clips.slice(0, active).reduce((t, z) => t + partLen(z), 0)) * state.edit.speed
+    : sourceAt(
+        state.edit,
+        before.current - clips.slice(0, active).reduce((t, z) => t + partLen(z), 0),
+        clips[active].fps
+      )
   archiveVersion(
     clone({
       name: version,
@@ -169,7 +172,7 @@ async function recoverFromEmpty() {
     note,
     current:
       clips.slice(0, active).reduce((t, z) => t + partLen(z), 0) +
-      (a.time - a.state.edit.start) / a.state.edit.speed,
+      localAt(a.state.edit, a.time, clips[active].fps),
     activeRegion: -1,
     activeSound: -1,
   })

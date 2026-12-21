@@ -116,6 +116,56 @@ namespace JingJian
             old.Cancel();
             old.Dispose();
         }
+        // A client can release only disposable reverse monitors, never original files
+        // or a normal cached proxy. All bookkeeping runs on the UI thread.
+        readonly System.Collections.Generic.HashSet<string> reverseTags = new System.Collections.Generic.HashSet<string>();
+        void ReleaseReverse(string tag)
+        {
+            if (!reverseTags.Remove(tag))
+                return;
+            string folder = Path.Combine(session, tag);
+            J.Clean(Path.Combine(folder, "monitor.mp4"));
+            J.Clean(Path.Combine(folder, "monitor.m4a"));
+            try { Directory.Delete(folder, false); } catch (Exception) { }
+        }
+        async Task<object> ReverseMonitor(Dict q)
+        {
+            if (!assets.TryGetValue(q.Str("path"), out var a))
+                throw new Exception(L.T("请先导入要倒放的素材。", "Import the source before reversing it."));
+            double start = q.Num("start", -1), end = q.Num("end", -1);
+            bool audioOnly = J.As<bool>(q.Get("audioOnly"));
+            using (var source = CancellationTokenSource.CreateLinkedTokenSource(life.Token, monitorLife.Token))
+            {
+                var ct = source.Token;
+                await monitorSlots.WaitAsync(ct);
+                string tag = Guid.NewGuid().ToString("N");
+                reverseTags.Add(tag);
+                try
+                {
+                    string folder = Path.Combine(session, tag);
+                    string file = await Task.Run(() =>
+                    {
+                        var info = new FileInfo(a.meta.path);
+                        if (a.meta.bytes != info.Length || a.stamp != info.LastWriteTimeUtc.Ticks)
+                            throw new Exception(L.T("原素材已变化，请重新打开工程。",
+                                                    "The source changed. Reopen the project."));
+                        Directory.CreateDirectory(folder);
+                        return Media.ReverseProxy(a.meta, folder, start, end, audioOnly, ct);
+                    }, ct);
+                    ct.ThrowIfCancellationRequested();
+                    return new { tag, url = "https://" + MediaHost + "/" + tag + "/" + Path.GetFileName(file) };
+                }
+                catch
+                {
+                    ReleaseReverse(tag);
+                    throw;
+                }
+                finally
+                {
+                    monitorSlots.Release();
+                }
+            }
+        }
         async Task<object> MonitorFile(string path, bool posterOnly = false)
         {
             if (String.IsNullOrWhiteSpace(path) || !assets.ContainsKey(path))

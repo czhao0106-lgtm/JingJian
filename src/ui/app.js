@@ -302,10 +302,23 @@ async function command(k, b) {
       break
     }
     case 'rate':
-      return menu(
-        b,
-        [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map((n) => ({ text: n + '×', fn: () => changeRate(n) }))
-      )
+      return menu(b, [
+        directionAction(),
+        null,
+        ...[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map((n) => ({
+          text: (n < 1 ? tx('慢放') + '  ' : '') + n + '×',
+          hot: (sound() || edit()).speed === n ? '✓' : '',
+          fn: () => changeRate(n),
+        })),
+      ])
+    case 'resetRate':
+      return change(tx('恢复正放和原速'), () => {
+        const t = edit().reverse ? 0 : sourceTime() - edit().start
+        edit().reverse = false
+        edit().speed = 1
+        current = offset() + t
+        poseKey = 'first'
+      })
     case 'auto':
       return autoGrade()
     case 'wb':
@@ -461,6 +474,8 @@ async function command(k, b) {
         edit().start = 0
         edit().end = clip().duration
         edit().speed = 1
+        edit().reverse = false
+        poseKey = 'first'
         current = offset() + t
       })
     case 'duplicate':

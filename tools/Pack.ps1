@@ -3,7 +3,7 @@
 param(
     [switch]$SourceOnly,
     [switch]$SkipBuild,
-    [string]$Version='2.1.0-preview.4'
+    [string]$Version='2.1.0-preview.5'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -93,6 +93,7 @@ if ($SourceOnly) {
         'src/ui/playback.js'
         'src/ui/previews.js'
         'src/ui/projects.js'
+        'src/ui/reverse.js'
         'src/ui/skin.css'
         'src/ui/timeline.js'
         'src/ui/versions.js'
@@ -104,6 +105,7 @@ if ($SourceOnly) {
         'tests/WindowCheck.cs'
         'tests/test_assistant.py'
         'tests/test_exports.py'
+        'tests/test_reverse.py'
         'tests/ui-smoke.cjs'
         'tests/window-smoke.txt'
         'tools/Brand.cs'

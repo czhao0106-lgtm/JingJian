@@ -177,8 +177,11 @@ namespace JingJian
                                   .ToArray(),
                       sounds = sounds
                                    .Select(s => new { s.id, s.sourceBytes, s.at, s.start, s.end, s.volume, s.speed,
-                                                      s.fadeIn, s.fadeOut, s.muted, s.lockEdit, s.manual })
-                                   .ToArray() }));
+                                                      s.reverse, s.fadeIn, s.fadeOut, s.muted, s.lockEdit, s.manual })
+                                   .ToArray() })
+                // Omit the new default from the revision only. Existing forward-only
+                // handoffs keep their base. Embedded quotes in text are JSON-escaped.
+                .Replace(",\"reverse\":false", ""));
             // A saved change to the brief invalidates proposals based on the previous request.
             // Keep the legacy base for projects without a script. Text areas normalize CRLF.
             string request = (script ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Trim();

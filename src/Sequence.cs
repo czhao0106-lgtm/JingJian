@@ -144,7 +144,7 @@ namespace JingJian
         public string id = Guid.NewGuid().ToString("N"), source = "", sourceName = "";
         public long sourceBytes;
         public double at, start, end = -1, speed = 1, volume = 100, fadeIn = 0, fadeOut = 0, duration;
-        public bool muted, lockEdit;
+        public bool muted, lockEdit, reverse;
         public List<string> manual = new List<string>();
         internal Sound CopyPath() => (Sound)MemberwiseClone();
         public double Length => Math.Max(0, end - start) / speed;
@@ -156,6 +156,7 @@ namespace JingJian
                 t.start = e.start;
                 t.end = e.end;
                 t.speed = e.speed;
+                t.reverse = e.reverse;
                 t.volume = e.volume;
             }
             t.Bind(c);

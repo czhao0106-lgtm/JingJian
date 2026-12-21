@@ -1149,3 +1149,26 @@ dialog#busy {
 #stepValues b {
   color: var(--accent);
 }
+
+.directionRow {
+  display: grid;
+  grid-template-columns: minmax(60px, 23%) 1fr;
+  gap: 9px;
+  align-items: center;
+  margin: 5px 0 8px;
+}
+.directionRow > span {
+  color: var(--sub, #b8bec3);
+  font-size: 12px;
+}
+.directionRow .choices {
+  margin: 0;
+}
+.directionRow.slowRow .choices button {
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#rate.backwards {
+  color: var(--mint, #94e6cb);
+}

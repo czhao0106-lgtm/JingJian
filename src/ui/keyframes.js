@@ -82,7 +82,7 @@ function toggleMaskKey() {
 }
 function jumpMask(t) {
   if (!region() || !Number.isFinite(t)) return
-  go(offset() + (clamp(t, edit().start, edit().end) - edit().start) / edit().speed, false, P.active)
+  go(offset() + localAt(edit(), t, clip().fps), false, P.active)
   draw()
 }
 function navigateKey(dir) {
@@ -90,6 +90,7 @@ function navigateKey(dir) {
   if (!keyed(r)) return
   const pos = nearKey(r),
     t = pos < 0 ? timeForKey() : r.keys[pos].time
+  if (edit().reverse) dir *= -1
   let z = r.keys.filter(inCut).filter((k) => dir * (k.time - t) > 0.0000001)
   if (z.length) jumpMask((dir < 0 ? z.at(-1) : z[0]).time)
 }
@@ -164,7 +165,8 @@ function syncKeyUI() {
     e = edit()
   const time = here < 0 ? t : keys[here].time,
     hit = here >= 0
-  const pos = (k) => 100 * clamp((k.time - e.start) / (e.end - e.start))
+  const local = (k) => localAt(e, k.time, clip().fps)
+  const pos = (k) => 100 * clamp(local(k) / dur(e))
   const shown = keys.filter(inCut)
   el('keyWhen').textContent = tc(current)
   el('keyCount').textContent = hit
@@ -172,24 +174,24 @@ function syncKeyUI() {
     : keys.length
       ? tx`已记录 ${keys.length} 帧`
       : tx('尚未打帧')
-  el('keyCursor').style.left = sourceProgress() * 100 + '%'
-  el('keyPrev').disabled = !shown.some((k) => k.time < time - 0.0000001)
-  el('keyNext').disabled = !shown.some((k) => k.time > time + 0.0000001)
+  el('keyCursor').style.left = clamp((current - offset()) / dur(e)) * 100 + '%'
+  el('keyPrev').disabled = !shown.some((k) => (k.time - time) * (e.reverse ? -1 : 1) < -0.0000001)
+  el('keyNext').disabled = !shown.some((k) => (k.time - time) * (e.reverse ? -1 : 1) > 0.0000001)
   markSelected('#keySwitch', hit)
   const action = $('.keyActions button')
   action.textContent = hit ? tx('删除当前帧') : tx('添加关键帧')
   const ticks = el('keyTicks')
   let stamp =
-    keys.map((k) => k.time).join(',') + '|' + [here, e.start, e.end, offset(), total(), e.speed].join(',')
+    keys.map((k) => k.time).join(',') +
+    '|' +
+    [here, e.start, e.end, offset(), total(), e.speed, e.reverse].join(',')
   if (ticks.dataset.key !== stamp || track.dataset.key !== stamp) {
     ticks.dataset.key = track.dataset.key = stamp
     function dot(k, p) {
-      return tx`<button class="keyDot ${k === keys[here] ? 'here' : ''}" style="left:${p}%" title="跳至 ${tc(offset() + (k.time - e.start) / e.speed)}" data-moment="${k.time}"></button>`
+      return tx`<button class="keyDot ${k === keys[here] ? 'here' : ''}" style="left:${p}%" title="跳至 ${tc(offset() + local(k))}" data-moment="${k.time}"></button>`
     }
     ticks.innerHTML = shown.map((k) => dot(k, pos(k))).join('')
-    track.innerHTML = shown
-      .map((k) => dot(k, (100 * (offset() + (k.time - e.start) / e.speed)) / total()))
-      .join('')
+    track.innerHTML = shown.map((k) => dot(k, (100 * (offset() + local(k))) / total())).join('')
   }
   bindings.forEach((a, i) => {
     if (a.obj.region === r) syncOne(i)
@@ -212,11 +214,8 @@ document.addEventListener(
       r = region()
     function read(event) {
       let f = clamp((event.clientX - rect.left) / rect.width)
-      return clamp(
-        e.start + (rail.id === 'keyRail' ? f * (e.end - e.start) : (f * total() - offset()) * e.speed),
-        e.start,
-        e.end
-      )
+      const local = rail.id === 'keyRail' ? f * dur(e) : f * total() - offset()
+      return sourceAt(e, local, clip().fps)
     }
     if (!tick) {
       jumpMask(read(ev))

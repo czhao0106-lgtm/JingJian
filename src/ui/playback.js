@@ -43,22 +43,27 @@ function releaseNode(n) {
 function clearPlayers() {
   pause()
   video = null
+  clearReverse()
   decodedVideo = null
   for (const n of [...vids.values(), ...voices.values()]) releaseNode(n)
   vids.clear()
   voices.clear()
 }
-function player(source) {
+function player(source, windowPart = null) {
   const data = asset(source)
-  if (!data?.url) return null
-  if (vids.has(data.url)) return vids.get(data.url)
+  const url = windowPart?.url || data?.url
+  if (!url) return null
+  if (vids.has(url)) return vids.get(url)
   const v = document.createElement('video')
+  v.jjWindow = windowPart
   v.crossOrigin = 'anonymous'
   v.preload = 'auto'
   v.playsInline = true
   v.preservesPitch = true
   v.addEventListener('error', () =>
     guarded(async () => {
+      if (windowPart && v.getAttribute('src') && reverseWindows.get(windowPart.key) === windowPart)
+        return reverseFailed(windowPart)
       if (!v.getAttribute('src') || !P || item().source !== source || data.url !== v.getAttribute('src'))
         return
       pause()
@@ -83,11 +88,11 @@ function player(source) {
       }
     })
   v.addEventListener('ended', () => {
-    if (v === video && playing) advance()
+    if (v.ended && !v.seeking) finishVideoWindow(v)
   })
-  v.src = data.url
+  v.src = url
   el('players').append(v)
-  vids.set(data.url, v)
+  vids.set(url, v)
   if (vids.size > 5) {
     for (let [key, node] of vids)
       if (node !== video && node !== v) {
@@ -120,11 +125,16 @@ function playNode(n) {
 function syncVoices(force = false) {
   if (!P) return
   let live = new Set()
+  const prefetchSound = P.sounds.length <= 3 || P.sounds.filter(activeReverseSound).length <= 3
   for (const s of P.sounds) {
     if (s.muted || current < s.at || current >= s.at + dur(s) || s.at >= total()) continue
+    if (s.reverse && (!playing || !activeReverseSound(s))) continue
+    const part = s.reverse ? reverseWindow(s.source, s, current - s.at, true) : null
+    if (part && !part.url) return waitForReverse(part)
+    if (part?.more && prefetchSound) reverseWindow(s.source, s, current - s.at, true, true)
     live.add(s.id)
     let n = voices.get(s.id),
-      url = asset(s.source)?.url
+      url = part?.url || asset(s.source)?.url
     if (!url) {
       monitorFor(s.source)
       continue
@@ -135,11 +145,19 @@ function syncVoices(force = false) {
       n.crossOrigin = 'anonymous'
       n.preload = 'auto'
       n.preservesPitch = true
+      if (part)
+        n.addEventListener('error', () => {
+          if (voices.get(s.id) === n && n.getAttribute('src') && reverseWindows.get(part.key) === part) {
+            pause()
+            forgetWindow(part)
+            toast(tx('倒放预览失败'), tx('重试'), () => togglePlay())
+          }
+        })
       n.src = url
       el('players').append(n)
       voices.set(s.id, n)
     }
-    const t = s.start + Math.max(0, current - s.at) * s.speed
+    const t = (part ? -part.skipped : s.start) + Math.max(0, current - s.at) * s.speed
     if (force || Math.abs(n.currentTime - t) > 0.12) {
       if (!n.seeking || force)
         try {
@@ -162,8 +180,13 @@ function syncVoices(force = false) {
 }
 function syncMedia(force = false) {
   if (!P || !clip()) return
-  let e = edit(),
-    v = player(item().source)
+  stopWaitingReverse()
+  const e = edit(),
+    elapsed = current - offset()
+  const part = e.reverse && playing ? reverseWindow(item().source, e, elapsed) : null
+  if (part && !part.url) return waitForReverse(part)
+  if (needReverseSound()) return
+  const v = player(item().source, part)
   if (!v) {
     if (video) video.pause()
     for (const n of voices.values()) n.pause()
@@ -189,7 +212,10 @@ function syncMedia(force = false) {
   }
   if (v.playbackRate !== e.speed) v.playbackRate = e.speed
   setGain(v, item().linked ? e.volume / 100 : 0)
-  const target = monitorTime(clamp(sourceTime(), 0, Math.max(0, clip().duration - 0.5 / clip().fps)), clip())
+  const target = part
+    ? monitorTime(clamp(elapsed * e.speed - part.skipped, 0, part.seconds), clip())
+    : monitorTime(clamp(sourceTime(), 0, Math.max(0, clip().duration - 0.5 / clip().fps)), clip())
+  if (part?.more) reverseWindow(item().source, e, elapsed, false, true)
   if (force || switched || !playing) {
     if (Math.abs(v.currentTime - target) > 0.0007)
       try {
@@ -238,15 +264,18 @@ async function auditionMarker(i) {
   await togglePlay()
 }
 function pause() {
+  stopWaitingReverse()
   if (reviewClip) {
     reviewClip = null
     paintReview()
   }
   playing = false
+  failedPrefetch.clear()
   playToken++
   cancelAnimationFrame(tickHandle)
   if (video) video.pause()
   for (const n of voices.values()) n.pause()
+  trimWindows()
   el('play').innerHTML = icon('player-play')
 }
 async function togglePlay() {
@@ -286,9 +315,11 @@ function tick() {
     return
   }
   if (video.readyState >= 2 && !video.seeking) {
-    if (video.ended || video.currentTime >= edit().end - 0.001) advance()
+    const w = video.jjWindow
+    if (video.ended || video.currentTime >= (w?.seconds ?? edit().end) - 0.001) finishVideoWindow(video)
     else {
-      current = offset() + clamp((video.currentTime - edit().start) / edit().speed, 0, partLen(item()))
+      const position = w ? w.skipped + video.currentTime : video.currentTime - edit().start
+      current = offset() + clamp(position / edit().speed, 0, partLen(item()))
       if (reviewClip && current >= reviewClip.last) {
         finishMarker()
         return
@@ -298,8 +329,11 @@ function tick() {
       draw()
       if (el('regionTime')) el('regionTime').textContent = tc(sourceTime())
       if (el('posSource')) el('posSource').textContent = tc(sourceTime())
-      if (P.active < P.clips.length - 1 && offset(P.active + 1) - current < 0.5)
-        player(P.clips[P.active + 1].source) || warmNext()
+      if (P.active < P.clips.length - 1 && offset(P.active + 1) - current < 0.5) {
+        const next = P.clips[P.active + 1]
+        if (next.state.edit.reverse) warmNext()
+        else player(next.source) || warmNext()
+      }
     }
   }
   if (playing) tickHandle = requestAnimationFrame(tick)
@@ -322,7 +356,7 @@ function go(t, keepPlaying = false, idx = null) {
   current = clamp(t, offset(), offset() + partLen(item()))
   if (before !== P.active) {
     activeRegion = -1
-    poseKey = 'first'
+    poseKey = edit().reverse ? 'last' : 'first'
     drawing = null
     tool = ''
     if (tab === 'area') regionView = 'outline'
@@ -380,7 +414,9 @@ function updateControls() {
   el('sourceWarning').textContent = warning
   el('sourceLabel').title =
     `${c.name}   ${c.width} × ${c.height}   ${rnd(c.fps, 3)} fps   ${c.bitDepth} bit   ${c.codec}`
-  el('rate').textContent = num(edit().speed, 2) + '×'
+  const rate = sound() || edit()
+  el('rate').textContent = (rate.reverse ? '◀ ' : '') + num(rate.speed, 2) + '×'
+  el('rate').classList.toggle('backwards', !!rate.reverse)
   const d = $('[data-cmd="detach"]')
   d.disabled = !c.audio || !!sound()
   d.title = item().linked
@@ -391,6 +427,6 @@ function updateControls() {
   const label = sound()
     ? tx`声音  ${activeSound + 1}  ·  ${sound().sourceName}    ${tc(sound().at)} → ${tc(sound().at + dur(sound()))}`
     : tx`片段  ${P.active + 1} / ${P.clips.length}     ${tc(edit().start)} → ${tc(edit().end)}      ${num(edit().speed, 2)}×`
-  el('selection').textContent = label
+  el('selection').textContent = (rate.reverse ? tx('倒放') + ' · ' : '') + label
   updateCursor()
 }

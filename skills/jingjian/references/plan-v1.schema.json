@@ -228,6 +228,10 @@
         "end": {
           "$ref": "#/$defs/time"
         },
+        "reverse": {
+          "type": "boolean",
+          "description": "Reverse this source range while keeping start < end and speed positive."
+        },
         "speed": {
           "type": "number",
           "minimum": 0.25,
@@ -450,6 +454,10 @@
         },
         "end": {
           "$ref": "#/$defs/time"
+        },
+        "reverse": {
+          "type": "boolean",
+          "description": "Reverse this source range while keeping start < end and speed positive."
         },
         "speed": {
           "type": "number",

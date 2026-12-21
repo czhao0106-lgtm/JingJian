@@ -125,6 +125,8 @@ namespace JingJian
                                : L.T("调整画面位置", "Reframed"));
             if (e.motion)
                 arr.Add(L.T("起止运镜", "Start and end motion"));
+            if (e.reverse)
+                arr.Add(L.T("倒放", "Reverse"));
             if (Math.Abs(e.speed - 1) > .001)
                 arr.Add(L.T("变速 ", "Playback speed ") + J.F(e.speed) + "×");
             if (e.start > 0 || e.end < c.duration - .001)
@@ -186,7 +188,7 @@ namespace JingJian
                 Txt(gr, p.version, width - pad - 510, 42, 510, 103, 50, Accent, true, true);
                 Txt(gr, L.T("调色对比     /     成片时间", "Grade comparison     /     Timeline"), pad, 142, body - 500,
                     64, 36, Gray);
-                Txt(gr, J.Time(p.Offset + Math.Max(0, (p.time - p.state.edit.start) / p.state.edit.speed)),
+                Txt(gr, J.Time(p.Offset + p.state.edit.LocalAt(p.time, c.fps)),
                     width - pad - 490, 140, 490, 64, 39, Gray, false, true, true);
                 RuleAt(gr, 228, width - pad);
                 Action<int, int, string, int, int> label = (x, y, name, w, h) =>

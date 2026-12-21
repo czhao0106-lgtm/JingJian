@@ -79,7 +79,7 @@ function protectManual(old) {
     const before = sounds.get(s.id)
     if (!before) continue
     const keys = new Set(s.manual)
-    for (const k of ['at', 'start', 'end', 'speed', 'volume', 'fadeIn', 'fadeOut', 'muted'])
+    for (const k of ['at', 'start', 'end', 'speed', 'reverse', 'volume', 'fadeIn', 'fadeOut', 'muted'])
       if (s[k] !== before[k]) keys.add(k)
     s.manual = [...keys]
   }
@@ -361,6 +361,7 @@ const parameterTitles = {
   start: '入点',
   end: '出点',
   speed: '速度',
+  reverse: '倒放',
   volume: '音量',
   denoise: '降噪',
   turn: '旋转',
@@ -398,11 +399,11 @@ function insertProposal(proposal, summary) {
   blankDoc = null
   P = proposal
   P.clips[P.active].state = P.state
-  current = offset() + clamp((P.time - edit().start) / edit().speed, 0, partLen(item()))
+  current = offset() + localAt(edit(), P.time, item().fps)
   activeRegion = activeSound = -1
   tab = 'color'
   sub = 'base'
-  poseKey = 'first'
+  poseKey = edit().reverse ? 'last' : 'first'
   lookMode = false
   tool = ''
   drawing = null
@@ -433,9 +434,9 @@ function proposalFrames(project, summary) {
     const active = pool[Math.round((i * (pool.length - 1)) / (count - 1))]
     const z = project.clips[active],
       e = z.state.edit
-    const time = e.start + (e.end - e.start) * (pool.length === 1 ? [0.17, 0.5, 0.83][i] : 0.5)
+    const time = sourceAt(e, dur(e) * (pool.length === 1 ? [0.17, 0.5, 0.83][i] : 0.5), z.fps)
     const at = project.clips.slice(0, active).reduce((total, clip) => total + partLen(clip), 0)
-    return { active, z, time, timelineTime: at + (time - e.start) / e.speed }
+    return { active, z, time, timelineTime: at + localAt(e, time, z.fps) }
   })
 }
 async function reviewPlan(stamp = '') {

@@ -53,6 +53,16 @@ if ($LASTEXITCODE -eq 0) { & $jj stage .\初剪.jjp --plan .\plan.json }
 
 新工程的当前态是原版，首次采纳时保存为原版快照。之后保留最早原版和最新的若干版。载入时会将缺少保护标志的旧工程中最早留存的一版视作原版。只看阶段预览不占版本。`apply` 明确另存的文件要由用户管理，镜笺只轮换工程内部快照。
 
+## 片段倒放和慢放
+
+在 `brief` 的 `response` 上添加 `changes`。把下面的 `clipId` 换成清单中的镜头编号。新镜头用 `shots` 和 `assetId`，`edit` 字段相同。
+
+~~~json
+{"changes":[{"clipId":"SHOT_ID","edit":{"reverse":true,"speed":0.5}}]}
+~~~
+
+`reverse` 为布尔值，旧工程缺省正放。`speed` 为 0.25 到 4 的正数。只改方向或速度时省略另一项。半速会把时长翻倍，保留原片入点小于出点。关联原声跟随画面，`audio` 条目用自己的 `reverse` 和 `speed`。先用 `check` 确认时长与手调保护，再 `stage` 或 `apply`。
+
 ## 格式与导出
 
 ~~~powershell

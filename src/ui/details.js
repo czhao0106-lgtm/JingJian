@@ -82,6 +82,26 @@ const escName = (s) => (s.length > 20 ? s.slice(0, 19) + '…' : s)
 function frameLabel(q) {
   return `${q.width} × ${q.height}  ·  ${num(q.fps, 3)} fps`
 }
+function rateControls(e, audio = false) {
+  const key = e.reverse ? 'back' : 'forward'
+  const speed = String(rnd(e.speed, 2))
+  const presets = [0.25, 0.5, 0.75, 1]
+    .map((n) => {
+      const value = String(n)
+      return `<button data-speed="${value}" class="${value === speed ? 'selected' : ''}" aria-pressed="${value === speed}">${n === 1 ? tx('原速') : value + '×'}</button>`
+    })
+    .join('')
+  return (
+    `<div class="directionRow"><span>${tx('播放方向')}</span>
+      ${segmentButtons({ forward: tx('正放'), back: tx('倒放') }, key, 'direction')}</div>
+      <div class="directionRow slowRow"><span>${tx('慢放')}</span><div class="choices flex">${presets}</div></div>` +
+    slider(e, 'speed', tx('速度'), 0.25, 4, 0.01, 1, '×') +
+    `<div class="line"><span>${tx('片段时长')}</span><b class="numeric" id="cutDuration">${tc(dur(e))}</b></div>` +
+    (!audio && e.reverse && item().linked && clip().audio
+      ? `<p class="hint">${tx('原声随画面倒放，独立音轨不变。')}</p>`
+      : '')
+  )
+}
 function editPanel() {
   const z = item(),
     e = edit(),
@@ -97,7 +117,7 @@ function editPanel() {
         tx('声音片段'),
         `<div class="two">${button('replaceSound', tx('替换声音'), 'replace', 'subtle')}${button('mutePart', s.muted ? tx('恢复声音') : tx('静音'), s.muted ? 'volume-off' : 'volume', s.muted ? 'selected' : 'subtle')}</div>` +
           slider(s, 'volume', tx('音量'), 0, 200, 1, 100, '%') +
-          slider(s, 'speed', tx('变速'), 0.25, 4, 0.01, 1, '×') +
+          rateControls(s, true) +
           slider(s, 'fadeIn', tx('淡入'), 0, len, 0.01, 0, 's') +
           slider(s, 'fadeOut', tx('淡出'), 0, len, 0.01, 0, 's')
       ) +
@@ -112,6 +132,9 @@ function editPanel() {
       audioList()
     )
   }
+  head += section(tx('速度与方向'), rateControls(e), {
+    tools: button('resetRate', '', 'rotate-2', 'flat', tx('恢复正放和原速')),
+  })
   const values = ['source', '16:9', '9:16', '4:3', '3:4', '1:1', '4:5', '2.39:1']
   let frame = P.clips[0].state.edit
   if (frame.canvas.startsWith('custom:')) values.push(frame.canvas)
@@ -121,7 +144,7 @@ function editPanel() {
  ${button('cropFrame', tool === 'crop' ? tx('取消框选') : tx('框选裁切画面'), 'crop', tool === 'crop' ? 'selected fill' : 'subtle fill')}
  ${segmentButtons({ fill: tx('填满画面'), fit: tx('完整显示') }, e.fit ? 'fit' : 'fill', 'fit')}
  <div class="four">${button('turnLeft', tx('左转'), 'rotate', 'flat', tx('逆时针旋转 90°'))}${button('turnRight', tx('右转'), 'rotate-clockwise', 'flat', tx('顺时针旋转 90°'))}${button('flipX', tx('水平'), 'flip-horizontal', e.flipX ? 'selected' : 'flat', tx('水平镜像'))}${button('flipY', tx('垂直'), 'flip-vertical', e.flipY ? 'selected' : 'flat', tx('垂直镜像'))}</div>
- <div class="line motionLine"><label><input id="motion" type="checkbox" ${e.motion ? 'checked' : ''}> 起止运镜</label>${e.motion ? segmentButtons({ first: tx('起点'), last: tx('终点') }, poseKey, 'pose') : tx('<span class="muted">可拖动画面，滚轮缩放</span>')}</div>
+ <div class="line motionLine"><label><input id="motion" type="checkbox" ${e.motion ? 'checked' : ''}> 起止运镜</label>${e.motion ? segmentButtons(e.reverse ? { last: tx('起点'), first: tx('终点') } : { first: tx('起点'), last: tx('终点') }, poseKey, 'pose') : tx('<span class="muted">可拖动画面，滚轮缩放</span>')}</div>
  ${e.motion ? segmentButtons({ smooth: tx('缓入缓出'), linear: tx('匀速') }, e.ease, 'ease') : ''}` +
       slider(pose(), 'zoom', tx('缩放'), 10, 500, 0.1, 100, '%') +
       slider(pose(), 'x', tx('水平移动'), -150, 150, 0.1, 0, '%') +
@@ -135,15 +158,8 @@ function editPanel() {
       tx('<p class="hint">只作用于当前镜头，导出时使用原片计算。</p>')
   )
   s1 += section(
-    tx('速度与裁切'),
-    tx`<div class="line"><span>片段时长</span><b class="numeric">${tc(dur(e))}</b></div>` +
-      slider(e, 'speed', tx('速度'), 0.25, 4, 0.01, 1, '×') +
-      segmentButtons(
-        { 0.5: '0.5×', 0.75: '0.75×', '1.0': '1×', 1.5: '1.5×', '2.0': '2×' },
-        e.speed.toFixed(2).replace(/0$/, ''),
-        'speed'
-      ) +
-      slider(e, 'start', tx('原片入点'), 0, c.duration, 0.001, 0, 's') +
+    tx('片段裁切'),
+    slider(e, 'start', tx('原片入点'), 0, c.duration, 0.001, 0, 's') +
       slider(e, 'end', tx('原片出点'), 0, c.duration, 0.001, c.duration, 's') +
       tx`<div class="two">${button('in', tx('设入点'), 'player-track-prev', 'subtle')}${button('out', tx('设出点'), 'player-track-next', 'subtle')}</div><div class="line"><span>原片位置</span><b id="posSource" class="numeric">${tc(sourceTime())}</b></div>`,
     { tools: button('resetTrim', '', 'rotate-2', 'flat', tx('恢复原长与原速')) }
@@ -283,7 +299,7 @@ panel.addEventListener('change', (e) =>
         let q = edit()
         q.motion = t.checked
         if (q.motion) q.last = clone(q.first)
-        poseKey = 'first'
+        poseKey = q.reverse ? 'last' : 'first'
         current = offset()
       })
     if (t.id === 'ratio')
@@ -352,6 +368,7 @@ panel.addEventListener('click', (e) =>
       draw()
     }
     if (d.ease != null) change(tx('调整运镜节奏'), () => (edit().ease = d.ease))
+    if (d.direction != null) changeDirection(d.direction === 'back')
     if (d.speed != null) changeRate(+d.speed)
     if (d.audio != null) {
       let s = P.sounds[+d.audio]

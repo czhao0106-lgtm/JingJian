@@ -47,7 +47,7 @@ function applyBinding(i, raw, done = false) {
   const b = bindings[i]
   if (!b || !Number.isFinite(+raw)) return
   let v = clamp(+raw, b.min, b.max)
-  const oldSource = sourceTime(),
+  const oldSource = cutBoundary(edit(), current - offset()),
     o = b.obj
   pause()
   if (o === pose()) focusPose()
@@ -58,12 +58,17 @@ function applyBinding(i, raw, done = false) {
   }
   b.obj[b.key] = rnd(v, 5)
   if (o === edit()) {
-    current = offset() + clamp((oldSource - o.start) / o.speed, 0, dur(o))
+    current = offset() + localAt(o, oldSource)
   }
   if (o === edit() || o === sound()) {
     if (o === sound()) {
       o.fadeIn = Math.min(o.fadeIn, dur(o))
       o.fadeOut = Math.min(o.fadeOut, dur(o))
+    }
+    if (el('cutDuration')) el('cutDuration').textContent = tc(dur(o))
+    if (b.key === 'speed') {
+      for (const btn of panel.querySelectorAll('[data-speed]'))
+        markSelected(btn, +btn.dataset.speed === o.speed)
     }
     syncMedia(true)
     paintTracks()

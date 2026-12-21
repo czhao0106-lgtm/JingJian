@@ -260,10 +260,10 @@ function outputSize() {
   const scale = Math.min(1, 8192 / Math.max(w, h))
   return [w, h].map((v) => Math.max(2, Math.round((v * scale) / 2) * 2))
 }
-function atPose() {
+function atPose(position = sourceProgress()) {
   const e = edit()
   if (!e.motion) return e.first
-  let f = sourceProgress()
+  let f = position
   if (e.ease !== 'linear') f = f * f * (3 - 2 * f)
   const p = {}
   for (const k of ['x', 'y', 'angle', 'zoom']) p[k] = e.first[k] + (e.last[k] - e.first[k]) * f
@@ -326,7 +326,7 @@ function draw() {
   if (!P || !rendererReady) return
   const c = clip()
   if (!c) return
-  if (!asset(item().source)?.url) {
+  if (!asset(item().source)?.url && !video?.jjWindow) {
     gl.clearColor(0.04, 0.04, 0.05, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
     overlay.replaceChildren()

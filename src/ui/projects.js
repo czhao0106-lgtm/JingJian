@@ -51,7 +51,8 @@ function applyLoad(data) {
     }
     setBlank(false)
     P.clips[P.active].state = P.state
-    current = offset() + clamp((P.time - edit().start) / edit().speed, 0, partLen(item()))
+    poseKey = edit().reverse ? 'last' : 'first'
+    current = offset() + localAt(edit(), P.time, clip().fps)
     lutNames = data.luts || {}
     recent = data.recent || []
     cubeCache.clear()
@@ -547,9 +548,9 @@ function restoreStep(a) {
       item().state = clone(a.state)
       activeSound = -1
       activeRegion = -1
-      poseKey = 'first'
+      poseKey = edit().reverse ? 'last' : 'first'
       P.note = a.note || ''
-      current = offset() + clamp((a.time - edit().start) / edit().speed, 0, partLen(item()))
+      current = offset() + localAt(edit(), a.time, clip().fps)
     },
     false
   )
@@ -634,6 +635,7 @@ function diffWords(a) {
   if (q.curves.some((l) => l.some((v) => v[0] !== v[1]))) rows.push([tx('曲线'), tx('已调整')])
   if (e.start > 0 || e.end < (a.clips?.[a.active]?.duration || 0) - 0.001)
     rows.push([tx('素材范围'), tc(e.start) + ' – ' + tc(e.end)])
+  if (e.reverse) rows.push([tx('播放方向'), tx('倒放')])
   if (e.speed !== 1) rows.push([tx('速度'), num(e.speed, 2) + '×'])
   if (e.volume !== 100 || a.clips?.[a.active]?.linked === false)
     rows.push([tx('原声'), a.clips?.[a.active]?.linked === false ? tx('已停用') : num(e.volume) + '%'])
@@ -695,7 +697,7 @@ async function reviewHistory(index = 0, run = true, group = 'history') {
     el('stepRange').value = active
     el('stepTitle').textContent = a.name
     el('stepMeta').textContent =
-      tx`片段 ${(a.active || 0) + 1}  ·  ${tc(a.clips?.length ? a.clips.slice(0, a.active).reduce((v, b) => v + partLen(b), 0) + (a.time - a.state.edit.start) / a.state.edit.speed : a.time)}  ·  ${a.version || P.version}`
+      tx`片段 ${(a.active || 0) + 1}  ·  ${tc(a.clips?.length ? a.clips.slice(0, a.active).reduce((v, b) => v + partLen(b), 0) + localAt(a.state.edit, a.time, a.clips[a.active || 0].fps) : a.time)}  ·  ${a.version || P.version}`
     el('stepNote').textContent = a.note || ''
     el('stepValues').innerHTML =
       diffWords(a) + (a.details || []).map((v) => '<p class="hint">' + esc(v) + '</p>').join('')

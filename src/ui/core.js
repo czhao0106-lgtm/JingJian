@@ -314,14 +314,26 @@ function monitorTime(time, meta) {
     ? Math.min(meta.duration, frame / meta.fps + 0.00005)
     : time
 }
+// In/Out stay in source order. The boundary is used for a split or trim,
+// while the displayed sample is the frame before the exclusive Out point.
+// Match Edit.ReverseIndex and Edit.LocalAt in Model.cs.
+function cutBoundary(e, seconds) {
+  return e.reverse ? e.end - seconds * e.speed : e.start + seconds * e.speed
+}
+function reverseHead(e, fps) {
+  return Math.max(0, Math.ceil(e.end * fps - 0.0001) - 1)
+}
+function sourceAt(e, seconds, fps) {
+  if (!e.reverse || !fps) return clamp(cutBoundary(e, seconds), e.start, e.end)
+  const n = Math.floor(Math.max(0, seconds) * e.speed * fps + 0.00001)
+  return clamp((reverseHead(e, fps) - n) / fps, e.start, e.end)
+}
+function localAt(e, time, fps) {
+  const distance = e.reverse ? (fps ? reverseHead(e, fps) / fps : e.end) - time : time - e.start
+  return clamp(distance / e.speed, 0, dur(e))
+}
 function sourceTime() {
-  return P
-    ? clamp(
-        edit().start + (current - offset()) * edit().speed,
-        edit().start,
-        Math.min(edit().end, clip().duration)
-      )
-    : 0
+  return P ? Math.min(clip().duration, sourceAt(edit(), current - offset(), clip().fps)) : 0
 }
 function sourceProgress() {
   return P ? clamp((sourceTime() - edit().start) / Math.max(0.00001, edit().end - edit().start)) : 0
@@ -351,6 +363,7 @@ const freshSound = (m, at = 0) => ({
   end: m.duration,
   duration: m.duration,
   speed: 1,
+  reverse: false,
   volume: 100,
   fadeIn: 0,
   fadeOut: 0,
@@ -516,7 +529,7 @@ function restore(s) {
   activeRegion = r
   tool = ''
   drawing = null
-  poseKey = 'first'
+  poseKey = edit().reverse ? 'last' : 'first'
   syncP()
   refresh()
 }

@@ -44,7 +44,8 @@ function waveform(cv, src, range) {
   const max = Math.max(...bins, 700)
   g.fillStyle = '#83d7bc'
   for (let x = 0; x < w; x++) {
-    let p = ((range.start + (x / w) * (range.end - range.start)) / t) * (bins.length - 1)
+    const f = range.reverse ? 1 - x / w : x / w
+    let p = ((range.start + f * (range.end - range.start)) / t) * (bins.length - 1)
     let v = (bins[Math.floor(p)] || 0) / max
     let size = Math.max(0.65, Math.pow(v, 0.65) * h * 0.86)
     g.fillRect(x, (h - size) / 2, 0.85, size)
@@ -68,9 +69,12 @@ function segment(part, i, audio = false) {
       tiles = clamp(Math.round(pixels / 102), 1, 135)
     let spans = ''
     for (let j = 0; j < tiles; j++) {
+      const f = (j + 0.5) / tiles
       let frame = Math.min(
         m - 1,
-        Math.floor(((cfg.start + ((j + 0.5) / tiles) * (cfg.end - cfg.start)) / source.meta.duration) * m)
+        Math.floor(
+          ((cfg.start + (cfg.reverse ? 1 - f : f) * (cfg.end - cfg.start)) / source.meta.duration) * m
+        )
       )
       spans += `<span style="width:${100 / tiles}%;background-position:${(100 * frame) / Math.max(1, m - 1)}% 50%"></span>`
     }
@@ -79,7 +83,7 @@ function segment(part, i, audio = false) {
   const name = (part.lockGrade || part.lockEdit ? '● ' : '') + (part.sourceName || source.meta.name)
   return `<div class="seg ${audio ? 'sound' : 'picture'} ${active ? 'active' : ''} ${silent ? 'silent' : ''} ${pixels < 40 ? 'narrow' : ''}" data-i="${i}" style="left:${x}%;width:calc(${w}% - ${w < 2 ? 0 : 1}px)" title="${esc(name)}  ${tc(length)}&#10;${audio ? tx('拖动改变起始位置，拖两端裁切') : tx('拖动调整顺序，拖两端裁切')}">
  ${film}${audio || (source.meta.audio && part.linked) ? '<canvas class="audioWave"></canvas>' : ''}
- <div class="cap">${silent ? icon('volume-off') : ''}<span>${esc(name)}</span>${cfg.speed !== 1 ? `<b>${num(cfg.speed, 2)}×</b>` : ''}</div>
+ <div class="cap">${silent ? icon('volume-off') : ''}${cfg.reverse ? `<b>${tx('倒放')}</b>` : ''}<span>${esc(name)}</span>${cfg.speed !== 1 ? `<b>${num(cfg.speed, 2)}×</b>` : ''}</div>
  <div class="left trim"></div><div class="right trim"></div></div>`
 }
 function markerTime(m) {
@@ -87,7 +91,9 @@ function markerTime(m) {
   const idx = P.clips.findIndex((c) => c.id === m.clipId)
   if (idx < 0) return -1
   const e = P.clips[idx].state.edit
-  return m.time < e.start - 0.001 || m.time > e.end + 0.001 ? -1 : offset(idx) + (m.time - e.start) / e.speed
+  return m.time < e.start - 0.001 || m.time > e.end + 0.001
+    ? -1
+    : offset(idx) + localAt(e, m.time, P.clips[idx].fps)
 }
 function paintTracks() {
   if (!P) return
@@ -137,7 +143,10 @@ function paintTracks() {
       i = +seg.dataset.i,
       p = aud ? P.sounds[i] : P.clips[i],
       e = aud ? p : p.state.edit
-    let range = { start: e.start, end: aud ? Math.min(e.end, e.start + (total() - p.at) * p.speed) : e.end }
+    const visible = aud ? Math.min(e.end - e.start, Math.max(0, total() - p.at) * p.speed) : e.end - e.start
+    const range = e.reverse
+      ? { start: e.end - visible, end: e.end, reverse: true }
+      : { start: e.start, end: e.start + visible }
     waveform(seg.querySelector('canvas'), asset(p.source), range)
   })
   el('markers').innerHTML = P.markers
@@ -226,16 +235,13 @@ el('lanes').onpointerdown = (e) => {
       if (trim) {
         let min = isAudio ? 0.02 : 1 / asset(item().source).meta.fps,
           max = isAudio ? base.duration : item().duration
-        if (left) {
-          let low = isAudio ? Math.max(0, base.start - base.at * base.speed) : 0
-          target.start = clamp(rnd(base.start + dt * base.speed, 5), low, base.end - min)
-          if (isAudio)
-            target.at = clamp(
-              base.at + (target.start - base.start) / base.speed,
-              0,
-              Math.max(0, total() - 0.01)
-            )
-        } else target.end = clamp(rnd(base.end + dt * base.speed, 5), base.start + min, max)
+        const move = left && isAudio ? Math.max(-base.at, dt) : dt
+        const delta = move * base.speed * (base.reverse ? -1 : 1)
+        if (left !== !!base.reverse) target.start = clamp(rnd(base.start + delta, 6), 0, base.end - min)
+        else target.end = clamp(rnd(base.end + delta, 6), base.start + min, max)
+        if (left && isAudio)
+          target.at = clamp(base.at + dur(base) - dur(target), 0, Math.max(0, total() - 0.01))
+        if (el('cutDuration')) el('cutDuration').textContent = tc(dur(target))
         if (!isAudio) {
           current = left ? where : where + Math.max(0, dur(target) - 0.55 / clip().fps / target.speed)
           syncMedia(true)
@@ -288,6 +294,7 @@ el('lanes').oncontextmenu = (e) => {
   else choosePart(i, posTime(e))
   menu({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [
     { text: tx('保护手调与锁定'), icon: 'adjustments-horizontal', fn: protectionDialog },
+    directionAction(),
     { text: tx('从此处分割'), icon: 'scissors', hot: 'S', fn: splitClip },
     { text: tx('复制一段'), icon: 'copy', fn: duplicate },
     a
@@ -314,7 +321,7 @@ function splitClip() {
   if (!P) return
   let a = sound(),
     q = a || edit(),
-    time = a ? a.start + (current - a.at) * a.speed : sourceTime(),
+    time = cutBoundary(q, current - (a ? a.at : offset())),
     min = a ? 0.02 : 1 / clip().fps
   if ((a ? P.sounds : P.clips).length >= 200)
     return toast(a ? tx('声音片段已达 200 段') : tx('视频片段已达 200 段'))
@@ -322,33 +329,44 @@ function splitClip() {
     return toast(tx('请把播放头放在选中片段的中间'))
   change(a ? tx('分割声音') : tx('分割视频'), () => {
     if (a) {
-      let right = { ...a, id: iid(), at: current, start: time, fadeIn: 0 }
-      a.end = time
+      let right = { ...a, id: iid(), at: current, fadeIn: 0, manual: [...(a.manual || [])] }
+      if (a.reverse) {
+        right.end = time
+        a.start = time
+      } else {
+        right.start = time
+        a.end = time
+      }
       a.fadeOut = 0
       P.sounds.splice(++activeSound, 0, right)
     } else {
       const z = item(),
         copy = clone(z),
-        fraction = sourceProgress(),
-        mid = atPose()
+        fraction = clamp((time - q.start) / (q.end - q.start)),
+        mid = atPose(fraction)
       copy.id = iid()
-      copy.state.edit.start = time
-      z.state.edit.end = time
-      if (z.state.edit.motion) {
-        z.state.edit.last = clone(mid)
-        copy.state.edit.first = clone(mid)
+      // Split in source order, then leave the higher range on the left
+      // of a reversed timeline. Keyed masks retain their source timestamps.
+      const low = q.reverse ? copy : z
+      const high = q.reverse ? z : copy
+      low.state.edit.end = time
+      high.state.edit.start = time
+      if (q.motion) {
+        low.state.edit.last = clone(mid)
+        high.state.edit.first = clone(mid)
       }
-      z.state.regions.forEach((r, i) => {
-        let other = copy.state.regions[i]
+      low.state.regions.forEach((r, i) => {
+        let other = high.state.regions[i]
         other.points = other.points.map(([x, y]) => [x + r.dx * 0.01 * fraction, y + r.dy * 0.01 * fraction])
         other.dx *= 1 - fraction
         other.dy *= 1 - fraction
         r.dx *= fraction
         r.dy *= fraction
       })
-      for (const m of P.markers) if (m.clipId === z.id && m.time >= time) m.clipId = copy.id
+      for (const m of P.markers)
+        if (m.clipId === z.id && (q.reverse ? m.time < time : m.time >= time)) m.clipId = copy.id
       P.clips.splice(++P.active, 0, copy)
-      poseKey = 'first'
+      poseKey = q.reverse ? 'last' : 'first'
       current = offset()
     }
   })
@@ -420,7 +438,7 @@ function detach() {
   change(tx('分离原声'), () => {
     let a = freshSound(clip(), offset()),
       q = edit()
-    Object.assign(a, { start: q.start, end: q.end, volume: q.volume, speed: q.speed })
+    Object.assign(a, { start: q.start, end: q.end, volume: q.volume, speed: q.speed, reverse: !!q.reverse })
     P.sounds.push(a)
     item().linked = false
     activeSound = P.sounds.length - 1
@@ -433,30 +451,55 @@ function setTrim(left) {
   if (!P) return
   const a = sound(),
     e = a || edit(),
-    time = a ? a.start + (current - a.at) * a.speed : sourceTime()
+    time = cutBoundary(e, current - (a ? a.at : offset()))
   const min = a ? 0.01 : 1 / clip().fps
-  if (time < e.start || time > e.end || (left && time > e.end - min) || (!left && time < e.start + min))
+  const start = left !== !!e.reverse
+  if (time < e.start || time > e.end || (start && time > e.end - min) || (!start && time < e.start + min))
     return toast(tx('请把播放头移到所选片段内'))
   change(left ? tx('设定入点') : tx('设定出点'), () => {
-    if (left) {
-      e.start = rnd(time, 5)
-      if (a) a.at = current
-      else current = offset()
-    } else {
-      e.end = rnd(time, 5)
-      if (!a) current = offset() + Math.max(0, dur(e) - 0.5 / clip().fps / e.speed)
+    e[start ? 'start' : 'end'] = rnd(time, 6)
+    if (left && a) a.at = current
+    if (!a) current = left ? offset() : offset() + Math.max(0, dur(e) - 0.5 / clip().fps / e.speed)
+  })
+}
+function directionAction() {
+  const backwards = !!(sound() || edit()).reverse
+  return {
+    text: backwards ? tx('恢复正放') : tx('倒放'),
+    icon: backwards ? 'player-play' : 'player-skip-back',
+    fn: () => changeDirection(!backwards),
+  }
+}
+function changeDirection(reverse) {
+  const s = sound(),
+    target = s || edit()
+  if (!!target.reverse === reverse) return
+  change(reverse ? tx('倒放') : tx('恢复正放'), () => {
+    target.reverse = reverse
+    if (!s) {
+      poseKey = reverse ? 'last' : 'first'
+      current = offset()
+    } else if (s.at < total()) {
+      current = s.at
+      P.active = atClip(current)
     }
   })
 }
 function changeRate(rate) {
-  const t = sourceTime()
+  const s = sound(),
+    target = s || edit()
+  if (!Number.isFinite(rate) || rate < 0.25 || rate > 4 || rate === target.speed) return
+  const position = (current - offset()) * edit().speed
   change(tx('播放速度 ') + num(rate, 2) + '×', () => {
-    edit().speed = rate
-    current = offset() + (t - edit().start) / rate
+    target.speed = rate
+    if (s) {
+      s.fadeIn = Math.min(s.fadeIn, dur(s))
+      s.fadeOut = Math.min(s.fadeOut, dur(s))
+    } else current = offset() + clamp(position / rate, 0, dur(target))
   })
 }
 function focusPose() {
   if (!P || !edit().motion) return
-  const t = poseKey === 'last' ? offset() + partLen(item()) : offset()
+  const t = (poseKey === 'last') !== !!edit().reverse ? offset() + partLen(item()) : offset()
   if (Math.abs(current - t) > 0.0001) go(t, false, P.active)
 }

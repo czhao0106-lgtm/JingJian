@@ -260,10 +260,10 @@ namespace JingJian
         }
         public static double FrameTime(Clip c,
                                        double time) => Math.Floor(J.Clamp(time, 0, c.Last) * c.fps + .00001) / c.fps;
-        public static List<string> Input(Clip c, double start = 0, double duration = 0)
+        public static List<string> Input(Clip c, double start = 0, double duration = 0, int threads = 6)
         {
             var z = new List<string>(Quiet);
-            z.AddRange(new[] { "-protocol_whitelist", "file,pipe", "-threads", "6" });
+            z.AddRange(new[] { "-protocol_whitelist", "file,pipe", "-threads", threads.ToString() });
             if (start > 0)
                 z.AddRange(new[] { "-ss", J.F(start) });
             if (duration > 0)
@@ -401,6 +401,63 @@ namespace JingJian
                 }
             }
             throw new Exception(L.T("预览转码失败，请检查素材。", "Preview transcode failed. Check the media."));
+        }
+        // Allow for coarse timestamps (e.g. Matroska's millisecond time base)
+        // without crossing into the preceding frame. Reconstruct the nominal
+        // source cadence before reversing, independent of output frame rate.
+        internal static double FrameSeek(int index, double fps) => Math.Max(0, (index - .25) / fps);
+        internal static string SourceCadence(Clip c) =>
+            "setpts=PTS-STARTPTS,fps=fps=" + c.rate + ":start_time=0:round=near:eof_action=pass,";
+        internal static string ReverseFrames(Clip c, int count) =>
+            SourceCadence(c) + "tpad=stop_mode=clone:stop=2,trim=end_frame=" + count + ",";
+        // WebView2 does not support a negative playbackRate. Give it short,
+        // forward-playable windows in reverse order. Only the displayed window
+        // and its neighbour need to be prepared, never a whole reverse movie.
+        internal static string ReverseProxy(Clip c, string folder, double start, double end, bool audioOnly,
+                                            CancellationToken ct)
+        {
+            double seconds = end - start;
+            if (!(start >= 0 && end <= c.duration + .0001 && seconds > 0 && seconds <= (audioOnly ? 12.001 : 4.001))
+                || (audioOnly ? !c.audio : c.audioOnly))
+                throw new Exception(L.T("倒放预览范围无效。", "Invalid reverse preview range."));
+
+            string file = Path.Combine(folder, audioOnly ? "monitor.m4a" : "monitor.mp4");
+            int frames = Math.Max(1, (int)Math.Ceiling(seconds * c.fps - .0001));
+            if (!audioOnly && frames > 120)
+                throw new Exception(L.T("倒放预览帧数超出范围。", "Too many reverse preview frames."));
+            double first = start;
+            if (!audioOnly)
+                first = Math.Min(start, FrameSeek((int)Math.Ceiling(end * c.fps - .0001) - frames, c.fps));
+            var args = new List<string>(Quiet);
+            args.AddRange(new[] { "-protocol_whitelist", "file,pipe", "-threads", "3", "-ss", J.F(first),
+                                  "-t", J.F(end - first + (audioOnly ? 0 : 2 / c.fps)), "-i", c.path,
+                                  "-sn", "-dn", "-map_metadata", "-1" });
+            if (!audioOnly)
+            {
+                int[] size = LimitSize(c, 960);
+                string video = ReverseFrames(c, frames) + Scale(c, size[0], size[1], false) + ",format=yuv420p,reverse";
+                if (c.fps > 60.1)
+                    video += ",fps=60:round=up:eof_action=pass";
+                args.AddRange(new[] { "-map", "0:" + c.index, "-vf", video, "-colorspace", "bt709",
+                                      "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+                                      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-threads", "3",
+                                      "-g", "15" });
+            }
+            else
+                args.Add("-vn");
+            if (c.audio)
+            {
+                var samples = Math.Max(1, (int)Math.Round(seconds * 48000));
+                string audio = "aresample=48000:async=1:first_pts=0,atrim=start=" + J.F(start - first) +
+                    ",asetpts=PTS-STARTPTS,apad=whole_len=" + samples + ",atrim=end_sample=" + samples + ",areverse";
+                args.AddRange(new[] { "-map", "0:" + c.audioIndex, "-af", audio, "-c:a", "aac", "-b:a", "192k",
+                                      "-ar", "48000", "-ac", "2" });
+            }
+            else
+                args.Add("-an");
+            args.AddRange(new[] { "-movflags", "+faststart", file });
+            Proc.Capture("ffmpeg", args, ct);
+            return file;
         }
         // Importing a bin reads a single still, not a full-length transcode.
         public static string Thumbnail(Clip c, CancellationToken ct, double? time = null, int edge = 248)
